@@ -42,7 +42,8 @@ st.markdown(f"""
   border-bottom: 6px solid {ORANGE};}}
 .spin-header .hlogo {{flex: 0 0 auto; align-self: stretch; padding-right: clamp(20px, 2vw, 40px);
   border-right: 1px solid rgba(255,255,255,.35); display: flex; align-items: center;}}
-.spin-header .hlogo img {{height: clamp(110px, 20vh, 220px); display: block;}}
+.spin-header .hlogo img {{height: clamp(110px, 20vh, 220px); display: block;
+  object-fit: contain !important;}}   /* Streamlit's scale-down would cap the SVG at its native size */
 .spin-header .htxt {{flex: 1 1 auto; min-width: 0;}}
 .spin-header .title {{font-size: clamp(2.6rem, 6.4vh, 4.4rem); font-weight: 700; line-height: 1.1;
   margin: 0 0 clamp(8px, 1.6vh, 18px);}}
