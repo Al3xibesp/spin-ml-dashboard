@@ -159,7 +159,9 @@ def load():
         card = json.load(f)
     with open(os.path.join(DATA, 'kpis.json')) as f:
         kpis = json.load(f)
-    return personas, targets, by_persona, drivers, card, kpis
+    with open(os.path.join(DATA, 'v2_results.json')) as f:     # Delivery 2 experiments, exported from Databricks
+        v2 = json.load(f)
+    return personas, targets, by_persona, drivers, card, kpis, v2
 
 
 @st.cache_data
@@ -181,7 +183,7 @@ def logo(fname, alt, height=None):
     return f"<img src='{uri}' alt='{alt}' title='{alt}'{size}>"
 
 
-personas, targets, by_persona, drivers, card, kpis = load()
+personas, targets, by_persona, drivers, card, kpis, v2 = load()
 COLOR = dict(zip(personas['name'], personas['color']))
 ORDER = list(personas['name'])
 
@@ -283,8 +285,8 @@ with tab_over:
         ('Target list', LIGHT_BLUE, 'Users ranked by Flip-Out score. Filter by persona and score decile, set the campaign '
                                     'capacity and see the flip-outs captured by the model vs. random selection; '
                                     'download the contact list.'),
-        ('Model', PURPLE_DARK, 'Current Flip-Out model: test metrics (PR-AUC, capture and lift at 10%), top drivers, '
-                               'performance by persona and a comparison with the previous model.'),
+        ('Model', PURPLE_DARK, 'Final frozen model (Delivery 2) and its one-time out-of-time test, Delivery 1 vs. '
+                               'Delivery 2 comparison, experiment log, plus drivers and performance by persona.'),
         ('Restrictions', ORANGE, 'How the product handles late labels, monthly refreshes, limited contact capacity, '
                                  'privacy and missing data.'),
     ]
@@ -592,7 +594,108 @@ with tab_target:
 # ------------------------------------------------------------------ MODEL
 with tab_model:
     cur, prev = card['current'], card['previous']
-    section(f"Current model: {card['version']}", card['name'])
+
+    # ---------- Delivery 2: frozen final model, evaluated once on the out-of-time snapshot T2
+    rec = v2['recommended_final_model']
+    tcv = next(e for e in v2['experiments'] if e['name'].startswith('Temporal CV'))
+    frozen = {lab['label']: next(m for m in lab['models'] if m['selected']) for lab in tcv['labels']}
+    fo = frozen['flip_out']
+    ci = fo['t2']['ci95_customer_bootstrap']
+    base = fo['t2']['base_rate']
+
+    def ci_txt(m, k, pct=False):
+        lo, hi = m['t2']['ci95_customer_bootstrap'][k]
+        return f"{lo:.1%} - {hi:.1%}" if pct else f"{lo:.3f} - {hi:.3f}"
+
+    section('Final model (Delivery 2): XGBoost, frozen', 'selected on temporal cross-validation only; tested once on T2')
+    st.markdown(f"<div class='note'>Flip-Out model: {h(fo['params'])}, 13 base features, refit on all monthly "
+                f"snapshots Jun 2025 - Mar 2026. Frozen threshold {fo['frozen_threshold']:.3f}. "
+                f"95% intervals from a 1,000-replicate customer bootstrap.</div>", unsafe_allow_html=True)
+    kpi_row([
+        kpi('PR-AUC (T2)', f"{fo['t2']['pr_auc']:.3f}", f"95% CI {ci_txt(fo, 'pr_auc')}", 0,
+            help=f'Random selection = base rate {base:.3f}'),
+        kpi('Capture at 10%', f"{fo['t2']['capture_top10']:.1%}", f"95% CI {ci_txt(fo, 'capture_top10', True)}", 0,
+            help='Share of all flip-outs found by contacting the 10% of users with the highest scores'),
+        kpi('Lift at 10%', f"{fo['t2']['lift_top10']:.2f}x", f"{fo['t2']['lift_top10'] - cur['lift_top10']:+.2f}x vs Delivery 1",
+            sgn(fo['t2']['lift_top10'] - cur['lift_top10'])),
+        kpi('ROC-AUC (T2)', f"{fo['t2']['roc_auc']:.3f}", f"95% CI {ci_txt(fo, 'roc_auc')}", 0),
+        kpi('Temporal CV PR-AUC', f"{fo['temporal_cv_pr_auc']['mean']:.3f}",
+            f"± {fo['temporal_cv_pr_auc']['std']:.3f} over 4 folds", 0,
+            help='Expanding-window CV: each fold trains only on snapshots at least 2 months before the validation month'),
+    ])
+    with st.expander('Why this model was frozen'):
+        st.markdown(f"- **Basis:** {rec['basis']}\n- **Frozen:** {rec['freeze']}\n"
+                    + '\n'.join(f'- {w}' for w in rec['why']))
+
+    # ---------- Delivery 1 vs Delivery 2
+    section('Delivery 1 vs. Delivery 2', 'Flip-Out model, same T2 out-of-time test and same label')
+    comp12 = pd.DataFrame({
+        'Delivery': ['Delivery 1', 'Delivery 2', 'Random selection'],
+        'Model': ['Gradient boosting (HistGB)', 'XGBoost', '-'],
+        'Training data': ['Snapshot T1 only (Dec 2025)', 'Monthly snapshots Jun 2025 - Mar 2026', '-'],
+        'Selection': ['Random 5-fold CV on T1', '4-fold temporal CV', '-'],
+        'CV PR-AUC': [f"{card['cv_pr_auc']:.3f}", f"{fo['temporal_cv_pr_auc']['mean']:.3f}", '-'],
+        'PR-AUC (T2)': [cur['pr_auc'], fo['t2']['pr_auc'], base],
+        'ROC-AUC (T2)': [cur['roc_auc'], fo['t2']['roc_auc'], 0.5],
+        'Precision at 10%': [cur['precision_top10'], fo['t2']['precision_top10'], base],
+        'Capture at 10%': [cur['capture_top10'], fo['t2']['capture_top10'], 0.10],
+        'Lift at 10%': [cur['lift_top10'], fo['t2']['lift_top10'], 1.0]})
+    st.dataframe(comp12.style.format({'PR-AUC (T2)': '{:.3f}', 'ROC-AUC (T2)': '{:.3f}', 'Precision at 10%': '{:.1%}',
+                                      'Capture at 10%': '{:.1%}', 'Lift at 10%': '{:.2f}x'}),
+                 hide_index=True, width='stretch')
+    st.caption('The two CV numbers use different schemes (random folds on one snapshot vs. folds ordered in time), so '
+               'compare the models on the T2 columns. Delivery 2 also adds two Flip-In models, shown below.')
+
+    fi_rows = []
+    for lab, nice in [('flip_in_liquidity', 'Flip-In liquidity (starts adding cash funding)'),
+                      ('flip_in_commercial', 'Flip-In commercial (starts buying at OXXO)')]:
+        m = frozen[lab]
+        fi_rows.append({'Label (new in Delivery 2)': nice, 'Model': 'XGBoost',
+                        'Temporal CV PR-AUC': m['temporal_cv_pr_auc']['mean'], 'PR-AUC (T2)': m['t2']['pr_auc'],
+                        'Base rate': m['t2']['base_rate'], 'ROC-AUC (T2)': m['t2']['roc_auc'],
+                        'Capture at 10%': m['t2']['capture_top10'], 'Lift at 10%': m['t2']['lift_top10']})
+    st.dataframe(pd.DataFrame(fi_rows).style.format({
+        'Temporal CV PR-AUC': '{:.3f}', 'PR-AUC (T2)': '{:.3f}', 'Base rate': '{:.1%}', 'ROC-AUC (T2)': '{:.3f}',
+        'Capture at 10%': '{:.1%}', 'Lift at 10%': '{:.2f}x'}), hide_index=True, width='stretch')
+
+    # ---------- experiment log
+    section('Experiment log (Delivery 2)', 'every experiment after Delivery 1, with its result and decision')
+
+    def exp_row(e, result, decision):
+        run = e.get('mlflow_run')
+        if isinstance(run, dict):
+            run_txt = run['run_name']
+        else:
+            runs = [m['mlflow_run']['run_name'] for lab in e.get('labels', []) for m in lab['models']
+                    if isinstance(m.get('mlflow_run'), dict)]
+            run_txt = ', '.join(runs) if runs else 'not logged'
+        return {'Date': e['date'], 'Experiment': e['name'], 'What changed': '; '.join(e['what_changed_vs_v1']),
+                'Result': result, 'Decision': decision, 'MLflow run': run_txt}
+
+    xgb_s, smote, fin = v2['experiments'][:3]
+    smote_c = {c['condition']: c for c in smote['conditions']}
+    log = pd.DataFrame([
+        exp_row(xgb_s, f"CV PR-AUC {xgb_s['cv_pr_auc_t1']['mean']:.3f} vs {card['cv_pr_auc']:.3f} (Delivery 1)",
+                'Rejected: below Delivery 1'),
+        exp_row(smote, f"T2 PR-AUC: none {smote_c['GB (section 5.2 baseline)']['t2']['pr_auc']:.3f}, SMOTE "
+                       f"{smote_c['GB + SMOTE']['t2']['pr_auc']:.3f}, class weights "
+                       f"{smote_c['GB + class_weight=balanced']['t2']['pr_auc']:.3f}",
+                'No rebalancing: SMOTE hurts ranking, class weights add nothing'),
+        exp_row(fin, 'Best CV PR-AUC: liquidity '
+                     f"{max(m['cv_pr_auc_t1']['mean'] for m in fin['labels'][0]['models']):.3f}, commercial "
+                     f"{max(m['cv_pr_auc_t1']['mean'] for m in fin['labels'][1]['models']):.3f}",
+                'Kept: XGBoost best on CV for both labels'),
+        exp_row(tcv, f"Flip-Out temporal CV PR-AUC: XGBoost {fo['temporal_cv_pr_auc']['mean']:.3f}, HistGB "
+                     f"{next(m for m in tcv['labels'][0]['models'] if m['model'] == 'Gradient boosting')['temporal_cv_pr_auc']['mean']:.3f}",
+                'Frozen as final model for all three labels'),
+    ])
+    st.dataframe(log, hide_index=True, width='stretch',
+                 column_config={'What changed': st.column_config.TextColumn(width='large')})
+    st.caption('Source: result tables in the project\'s Databricks volume and MLflow experiments, exported on '
+               f"{v2['export']['created']} without rerunning anything.")
+
+    st.divider()
+    section(f"Delivery 1 model: {card['name']}", 'still drives the scores in the Target list')
     st.markdown(f"<div class='note'>{h(card['target'])}</div>", unsafe_allow_html=True)
     kpi_row([
         kpi('PR-AUC (test)', f"{cur['pr_auc']:.3f}", f"{cur['pr_auc'] - card['base_rate']:+.3f} vs random ({card['base_rate']:.3f})",
@@ -636,9 +739,9 @@ with tab_model:
                                   '% in top 10%': '{:.1%}', 'Capture at 10%': '{:.1%}', 'PR-AUC': '{:.3f}'}),
                  hide_index=True, width='stretch')
 
-    section('Model comparison')
+    section('Delivery 1: logistic regression vs. gradient boosting')
     comp = pd.DataFrame({
-        'Version': [f"{card['previous_version']} - {card['previous_name']}", f"{card['version']} - {card['name']}",
+        'Version': [card['previous_name'], card['name'],
                     'Random selection'],
         'PR-AUC': [prev['pr_auc'], cur['pr_auc'], card['base_rate']],
         'ROC-AUC': [prev['roc_auc'], cur['roc_auc'], 0.5],
@@ -646,7 +749,7 @@ with tab_model:
         'Lift at 10%': [prev['lift_top10'], cur['lift_top10'], 1.0]})
     st.dataframe(comp.style.format({'PR-AUC': '{:.3f}', 'ROC-AUC': '{:.3f}', 'Capture at 10%': '{:.1%}', 'Lift at 10%': '{:.2f}x'}),
                  hide_index=True, width='stretch')
-    st.markdown('\n'.join(f'- {c}' for c in card['changes']))
+    st.markdown('\n'.join(f"- {c.replace(' (v1.0)', '')}" for c in card['changes']))
 
 # ------------------------------------------------------------------ RESTRICTIONS
 with tab_rules:
