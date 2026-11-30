@@ -1,0 +1,8 @@
+id,users,oxxo_spend,out_spend,effect_low,effect_base,effect_high,kind,evidence,effort,personas
+declines,15617,934629.321290307,38460095.98370969,0.01,0.02,0.05,lift,partly supported,Medium,"2,1"
+retain,2718,728768.2571633235,8501862.359503344,0.02,0.05,0.1,recover,untested,Medium,2
+variety,9100,112678.06057740825,7300904.632755926,0.01,0.02,0.05,lift,untested,Medium,1
+recurring,3396,1249274.768539777,16439101.123126889,0.01,0.02,0.05,lift,untested,Medium,3
+firstbuy,2613,-2476626.762403741,2663606.412441612,0.02,0.05,0.1,flipout,untested,Low,4
+data,50000,0.0,0.0,0.0,0.0,0.0,enabler,enabler,Medium,all
+funding,2144,1949113.506694355,1506483.5816389783,0.0,0.0,0.0,none,not confirmed,Low,4

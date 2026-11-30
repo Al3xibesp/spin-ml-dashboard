@@ -17,7 +17,7 @@ ASSETS = os.path.join(APP_DIR, 'assets')       # logos (copied from Evidence 3/d
 # Spin by OXXO palette: purple, orange, white, light blue. Text colors come from the Streamlit theme
 # (.streamlit/config.toml has a light and a dark theme), so everything below works in both modes.
 PURPLE, PURPLE_DARK, ORANGE, LIGHT_BLUE = '#6A2BC4', '#4B1A9E', '#FF7A00', '#5EC4F0'
-WHITE, GREY, LAVENDER = '#FFFFFF', '#9A93A8', '#B79CF2'
+WHITE, GREY, LAVENDER, VIOLET = '#FFFFFF', '#9A93A8', '#B79CF2', '#8A55E0'
 MUTED, GRID = GREY, 'rgba(128,128,128,0.22)'
 FONT = dict(family='system-ui, -apple-system, Segoe UI, sans-serif', size=13)
 DAYS_PER_MONTH = 30.4375
@@ -79,7 +79,7 @@ div.st-key-ov_chart_l.st-key-ov_chart_l, div.st-key-ov_chart_r.st-key-ov_chart_r
 .stTabs [data-baseweb="tab"] {{font-weight: 600;}}
 
 /* ---------- tab guide (one grid row = equal heights) ---------- */
-.tguide {{display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin: 6px 0 14px;}}
+.tguide {{display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; margin: 6px 0 14px;}}
 .tab-card {{border: 1px solid rgba(128,128,128,0.28); border-radius: 10px; padding: 12px 14px;}}
 .tab-card .t {{font-weight: 700; margin-bottom: 4px;}}
 .tab-card .d {{font-size: .88rem; opacity: .85;}}
@@ -136,6 +136,23 @@ div.st-key-ov_chart_l.st-key-ov_chart_l, div.st-key-ov_chart_r.st-key-ov_chart_r
 .pdesc summary::after {{content: '\\25BE'; opacity: .6; transition: transform .15s;}}
 .pdesc[open] summary::after {{transform: rotate(180deg);}}
 .pdesc p {{font-size: .86rem; opacity: .85; margin: 8px 0 2px; line-height: 1.45;}}
+/* ---------- act ---------- */
+.actwrap {{overflow-x: auto; margin: 6px 0 12px;}}
+.acttab {{width: 100%; min-width: 900px; border-collapse: collapse; font-size: .92rem; table-layout: fixed;}}
+.acttab th {{text-align: left; padding: 10px 14px; border: 0; border-bottom: 2px solid {PURPLE}; font-weight: 700;}}
+.acttab td {{padding: 12px 14px; border: 0; border-bottom: 1px solid rgba(128,128,128,0.28); vertical-align: top; line-height: 1.4;}}
+.acttab th:nth-child(1) {{width: 37%;}} .acttab th:nth-child(2) {{width: 21%;}} .acttab th:nth-child(3) {{width: 21%;}}
+.acttab th:nth-child(4) {{width: 8%;}} .acttab th:nth-child(5) {{width: 13%;}}
+.acttab td span {{display: block; font-size: .84rem; opacity: .75; margin-top: 3px;}}
+.acttab td i {{font-style: normal; font-weight: 700; font-size: .84rem; padding: 4px 11px; border-radius: 999px; white-space: nowrap;
+  display: inline-block; border: 1.5px solid transparent;}}
+.acttab i.hi {{background: {PURPLE}; color: {WHITE};}} .acttab i.me {{background: {LAVENDER}; color: #1F1E24;}}
+.acttab i.lo {{border-color: rgba(128,128,128,.55);}} .acttab i.en {{background: {LIGHT_BLUE}; color: #1F1E24;}}
+.acttab i.no {{border: 1.5px dashed rgba(128,128,128,.7);}}
+.steps {{display: grid; gap: 0; margin: 12px 0 6px; border: 1px solid rgba(128,128,128,0.28); border-radius: 10px; overflow: hidden;}}
+.steps .s {{display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 16px; padding: 11px 16px;}}
+.steps .s + .s {{border-top: 1px solid rgba(128,128,128,0.22);}}
+.steps .t {{font-weight: 700;}} .steps .d {{font-size: .92rem; line-height: 1.5;}}
 /* ---------- why it happens ---------- */
 .whyfig {{overflow-x: auto; margin: 4px 0 8px;}}
 .whyfig svg {{display: block; width: 100%; min-width: 960px; max-width: 1560px; height: auto; margin: 0 auto;}}
@@ -188,6 +205,9 @@ def logo(fname, alt, height=None):
 personas, targets, by_persona, drivers, card, kpis = load()
 links = pd.read_csv(os.path.join(DATA, 'system_links.csv'))              # "Why it happens": tested links of the system
 sys_personas = pd.read_csv(os.path.join(DATA, 'system_personas.csv'))
+actions = pd.read_csv(os.path.join(DATA, 'actions.csv'))                 # "Act": reach, spend and assumptions per action
+with open(os.path.join(DATA, 'pilot.json')) as f:
+    pilot = json.load(f)
 n_sup = int((links['status'] == 'Supported').sum())
 COLOR = dict(zip(personas['name'], personas['color']))
 ORDER = list(personas['name'])
@@ -278,8 +298,8 @@ st.markdown(
     unsafe_allow_html=True)
 
 # key + on_change: the buttons in "Why it happens" can open the other tabs
-tab_over, tab_pers, tab_why, tab_target, tab_model = st.tabs(
-    ['Overview', 'Personas', 'Why it happens', 'Target list', 'Model'], key='main_tab', on_change='rerun')
+tab_over, tab_pers, tab_why, tab_target, tab_model, tab_act = st.tabs(
+    ['Overview', 'Personas', 'Why it happens', 'Target list', 'Model', 'Act'], key='main_tab', on_change='rerun')
 
 # ------------------------------------------------------------------ OVERVIEW
 with tab_over:
@@ -295,6 +315,8 @@ with tab_over:
                                     'download the contact list.'),
         ('Model', PURPLE_DARK, 'Current Flip-Out model: test metrics (PR-AUC, capture and lift at 10%), top drivers, '
                                'performance by persona and a comparison with the previous model.'),
+        ('Act', VIOLET, 'What to do first: actions ranked by impact, evidence and effort, and a pilot with a control group '
+                        'to prove that the first one works.'),
     ]
     # Screen 1 (first window, with the banner and tab bar above): tab guide + KPIs
     with st.container(key='ov_screen1'):
@@ -864,3 +886,147 @@ with tab_model:
     st.dataframe(comp.style.format({'PR-AUC': '{:.3f}', 'ROC-AUC': '{:.3f}', 'Capture at 10%': '{:.1%}', 'Lift at 10%': '{:.2f}x'}),
                  hide_index=True, width='stretch')
     st.markdown('\n'.join(f'- {c}' for c in card['changes']))
+
+# ------------------------------------------------------------------ ACT (prioritized actions + pilot)
+# Numbers come from data/actions.csv and data/pilot.json (notebook section 6); only wording and layout are here.
+ACT_TEXT = {   # id: (action, what we would do, why: evidence behind it)
+    'declines': ('Fix declined online payments',
+                 'Show the balance before an online payment, offer a top-up when it is short, and explain each decline with a one-tap retry.',
+                 'Arrows 14 and 9 are supported: online buyers have more declines, and declines come before a less varied set of '
+                 'merchants. Arrow 10 (declines to purchases) was not confirmed, so the effect on spend is the open question.'),
+    'retain': ('Win back spend that is falling',
+               'Alert when spend drops 30% or more in three months, then send one personal offer at the merchants the user already uses.',
+               'We can see the lost commission in the data; whether an offer recovers it is untested. Part of the drop would '
+               'come back by itself, so a control group is needed here too.'),
+    'recurring': ('Put recurring bills on the card',
+                  'Invite users to move subscriptions, phone and utilities to Spin.',
+                  'Highest commission per user of all personas, and active every month. The effect is untested.'),
+    'variety': ('Reward a new type of merchant',
+                'Small challenge: buy in one new type of merchant this month.',
+                'Low purchase frequency and low merchant variety go with Flip-Out (arrows 18 and 19); more spend from it is untested.'),
+    'firstbuy': ('Coupon for the first purchases outside OXXO',
+                 'One coupon for two purchases at other merchants.',
+                 'Users who flip out swap OXXO spend for other merchants and barely spend more, so each one earns little. The value is '
+                 'an association, so it is an upper limit.'),
+    'data': ('Record the missing data',
+             'Log the reason of each decline, daily balance, payroll deposits, SPEI as its own field, and physical or digital card.',
+             'Today these arrows cannot be tested at all. The decline reason is also needed to build the first action.'),
+    'funding': ('Bonus to move users from Cash-In to SPEI',
+                'Pay users to fund by transfer instead of cash.',
+                'Cash-In is not linked to OXXO dependency in our data (arrows 6 and 7 were not confirmed).'),
+}
+EVIDENCE_W = {'partly supported': 0.75, 'untested': 0.5, 'not confirmed': 0.0, 'enabler': 0.0}
+EFFORT_W = {'Low': 1, 'Medium': 2, 'High': 3}
+pname = dict(zip(personas['persona_id'].astype(int).astype(str), personas['name']))
+act = actions.copy()
+act['month'] = (act['oxxo_spend'] * c_oxxo + act['out_spend'] * c_out).clip(lower=0)      # follows the commission sliders
+for e in ('low', 'base', 'high'):
+    act[f'year_{e}'] = act['month'] * 12 * act[f'effect_{e}']
+act['score'] = act['year_base'] * act['evidence'].map(EVIDENCE_W) / act['effort'].map(EFFORT_W)
+act['level'] = np.select([act['kind'].eq('enabler'), act['kind'].eq('none'), act['score'] >= .5 * act['score'].max(),
+                          act['score'] >= .2 * act['score'].max()], ['Enabler', 'Do not fund yet', 'High', 'Medium'], 'Low')
+act['order'] = act['score'].rank(ascending=False, method='first')
+act.loc[act['kind'] == 'enabler', 'order'] = 1.5                                          # needed by the first action
+act.loc[act['kind'] == 'none', 'order'] = 99
+act = act.sort_values('order').reset_index(drop=True)
+untestable = int((links['reason'] == 'not measured').sum() + (links['reason'] == 'no change over time').sum())
+
+
+def kmoney(x):
+    return f'${x / 1000:,.0f}k' if x >= 10000 else f'${x / 1000:,.1f}k' if x >= 1000 else f'${x:,.0f}'
+
+
+def act_target(r):
+    return 'All personas' if r['personas'] == 'all' else ' + '.join(pname[i] for i in str(r['personas']).split(','))
+
+
+def act_impact(r):
+    if r['kind'] == 'enabler':
+        return f'<b>No direct revenue</b><span>Makes {untestable} untested arrows of the diagram testable</span>'
+    if r['kind'] == 'none':
+        return '<b>None expected</b><span>No link in our data</span>'
+    return (f"<b>{h(kmoney(r['year_base']))} a year</b><span>range {h(kmoney(r['year_low']))} to {h(kmoney(r['year_high']))}; "
+            f"{int(r['users']):,} users</span>")
+
+
+def act_table():
+    rows, n = [], 0
+    for _, r in act.iterrows():
+        title, what, _why = ACT_TEXT[r['id']]
+        ranked = r['kind'] not in ('enabler', 'none')
+        n += ranked
+        cls = {'High': 'hi', 'Medium': 'me', 'Low': 'lo', 'Enabler': 'en'}.get(r['level'], 'no')
+        label = f"{n}. {r['level']}" if ranked else r['level']
+        rows.append(f"<tr><td><b>{h(title)}</b><span>{h(what)}</span></td><td>{h(act_target(r))}</td><td>{act_impact(r)}</td>"
+                    f"<td>{r['effort']}</td><td><i class='{cls}'>{label}</i></td></tr>")
+    return ("<div class='actwrap'><table class='acttab'><thead><tr><th>Action</th><th>Target persona</th><th>Expected impact</th>"
+            f"<th>Effort</th><th>Priority</th></tr></thead><tbody>{''.join(rows)}</tbody></table></div>")
+
+
+with tab_act:
+    top, pm = act.iloc[0], pilot['metrics']
+    ranked = act[~act['kind'].isin(['enabler', 'none'])]
+    section('What to do first', 'prioritized actions')
+    st.markdown("<div class='note'>Expected impact = extra commission per year (MXN) for the 50,000 users of the dataset, at the commissions "
+                "set in Overview. Users and spend are data (Feb to Jul 2026); <b>the size of each effect and the effort are our assumptions</b>, "
+                "because nobody has run these actions yet.</div>" + act_table(), unsafe_allow_html=True)
+    st.markdown(
+        f"- **Keep it cheap.** The first action is worth about {money(top['year_base'] / top['users'], 2)} per target user per year"
+        .replace('$', '\\$') + f", and the coupon about "
+        f"{money(float(act.loc[act['id'] == 'firstbuy', 'year_base'].iloc[0] / act.loc[act['id'] == 'firstbuy', 'users'].iloc[0]), 2)}"
+        .replace('$', '\\$') + ". At these assumptions, spending more than that per target user loses money on commission alone.\n"
+        f"- **Target with today's behaviour.** {pilot['migrated_1_to_2']:.0%} of the users labelled {pname['1']} in 2025 behave like "
+        f"{pname['2']} in 2026, so this page uses the 2026 personas. The Personas tab describes 2025, and its sizes are different.\n"
+        "- **A high Flip-Out score is not enough reason to contact someone.** The top 10% of the Target list flips out "
+        f"{card['current']['precision_top10']:.0%} of the time before any of these actions. Only a control group shows who changes because of us.")
+    with st.expander('How we set impact and priority'):
+        st.markdown(
+            '- **Priority score** = expected impact (base) x evidence / effort. Evidence: partly supported 0.75, untested 0.5, not confirmed 0. '
+            'Effort: low 1, medium 2, high 3. High = at least half of the best score; Medium = at least a fifth.\n'
+            '- **The order is not certain.** The ranges overlap: if the first action lands at the low end and the second at the high end, they swap.\n'
+            '- **Effects assumed** (low, base, high): ' + '; '.join(
+                f"{ACT_TEXT[r['id']][0].lower()}: {r['effect_low']:.0%}, {r['effect_base']:.0%}, {r['effect_high']:.0%} "
+                + {'lift': 'more commission from the target users', 'recover': 'of the lost commission recovered',
+                   'flipout': 'more of the users flip out (percentage points)'}[r['kind']] for _, r in ranked.iterrows()) + '.\n'
+            + '\n'.join(f"- **{ACT_TEXT[r['id']][0]}.** {ACT_TEXT[r['id']][2]}" for _, r in act.iterrows())
+            + '\n- Impact excludes the cost of each action. OXXO-Dependent users in the coupon row are the eligible users of the Target list.')
+    with st.container(horizontal=True):
+        st.button('Open the diagram (Why it happens)', key='act_why', on_click=go_to, args=('Why it happens',))
+        st.button('Open Target list', key='act_target', on_click=go_to, args=('Target list',))
+
+    section('Pilot: does fixing declines work?', 'randomized, with a control group')
+    kpi_row([
+        kpi('Eligible users', f"{pilot['users']:,}", help='At least 20% declines and at least 50% online purchases in Dec 2025 - May 2026, all personas'),
+        kpi('Rise with no pilot running', f"{pilot['before_after_comm']:+.0%}", 'before / after, same users', 0,
+            help='Commission per user, Jun-Jul 2026 vs. Dec 2025 - May 2026. No pilot was running: a before/after reading would call this a success'),
+        kpi('Smallest lift we can detect', f"{pm['comm']['mde']:.1%}", 'commission per user', 0, help='80% power, 5% significance, 50/50 split, adjusting for the six months before'),
+        kpi('False alarms in rehearsal', f"{pm['comm']['false_positive']:.1%}", 'target 5%', 0,
+            help='2,000 random splits of the real Jun-Jul 2026 data with no action: share that looked significant'),
+        kpi('Users to detect a 2% lift', f"{pilot['users_for_base']:,}", 'both groups', 0, help='More than the eligible users in this dataset; Spin has a larger base'),
+    ])
+    STEPS = [
+        ('Question', 'Does showing the balance before paying, plus a clear reason and a one-tap retry after a decline, raise the commission we earn per user?'),
+        ('Who', 'Users with at least 20% declines and at least 50% online purchases in the last six months. '
+         f"{pilot['share_target']:.0%} of them belong to the two target personas. Freeze the list before starting."),
+        ('Groups', 'Assign each user at random, 50% treatment and 50% control, balanced by persona and past commission. Control keeps today\'s app. '
+                   'Neither group gets other campaigns.'),
+        ('Length', 'Week 0: draw the groups and check they are equal. Weeks 1 to 8: run. Week 9: read the result once, with no early peeking.'),
+        ('Success metric', f"Commission per user, treatment vs. control, adjusted for the six months before. All assigned users count, even if they never "
+                           f"saw the message. First check: the decline rate must fall (we can detect a {pm['dec']['mde']:.1%} relative drop from {pm['dec']['mean']:.0%})."),
+        ('Safety checks', 'Complaints, disputed or fraudulent payments, app errors. Also watch Flip-Out: declines and Flip-Out rise together (arrow 20), '
+                          'so it may fall; it is not a success metric here.'),
+        ('Decision', 'Scale if the decline rate fell and the whole 95% interval of the extra commission is above the cost per user. Stop if the whole interval is below it, '
+                     'or a safety check fails. Otherwise, extend with more users. After scaling, keep 10% as a permanent control group.'),
+    ]
+    st.markdown("<div class='steps'>" + ''.join(f"<div class='s'><div class='t'>{a}</div><div class='d'>{h(b)}</div></div>" for a, b in STEPS)
+                + "</div>", unsafe_allow_html=True)
+    section('Why this proves it')
+    st.markdown(
+        f"- **The control group removes the growth that happens anyway.** Commission per eligible user rose {pilot['before_after_comm']:.0%} "
+        "with no pilot running. Both groups share that growth, so only the difference between them is due to the action.\n"
+        f"- **We rehearsed it on real data.** Over 2,000 random splits with no action, {pm['comm']['false_positive']:.1%} looked significant (5% expected). "
+        f"When we added a {pm['comm']['mde']:.1%} lift, the test found it {pm['comm']['power_at_mde']:.0%} of the time.\n"
+        f"- **Limit.** With {pilot['users']:,} users, a real 2% lift would be missed about half of the time (found {pilot['power_at_base']:.0%}). "
+        f"To detect it, enrol about {round(pilot['users_for_base'], -2):,} users from Spin's full base.\n"
+        "- The rehearsal uses past behaviour and assumes the same lift for everyone; the real spread may be larger. The data is synthetic, so recheck the "
+        "sizes on Spin's live data before launch.")
