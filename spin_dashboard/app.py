@@ -17,7 +17,7 @@ ASSETS = os.path.join(APP_DIR, 'assets')       # logos (copied from Evidence 3/d
 # Spin by OXXO palette: purple, orange, white, light blue. Text colors come from the Streamlit theme
 # (.streamlit/config.toml has a light and a dark theme), so everything below works in both modes.
 PURPLE, PURPLE_DARK, ORANGE, LIGHT_BLUE = '#6A2BC4', '#4B1A9E', '#FF7A00', '#5EC4F0'
-WHITE, GREY = '#FFFFFF', '#9A93A8'
+WHITE, GREY, LAVENDER = '#FFFFFF', '#9A93A8', '#B79CF2'
 MUTED, GRID = GREY, 'rgba(128,128,128,0.22)'
 FONT = dict(family='system-ui, -apple-system, Segoe UI, sans-serif', size=13)
 DAYS_PER_MONTH = 30.4375
@@ -78,7 +78,7 @@ div.st-key-ov_chart_l.st-key-ov_chart_l, div.st-key-ov_chart_r.st-key-ov_chart_r
 .stTabs [data-baseweb="tab"] {{font-weight: 600;}}
 
 /* ---------- tab guide (one grid row = equal heights) ---------- */
-.tguide {{display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 6px 0 14px;}}
+.tguide {{display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin: 6px 0 14px;}}
 .tab-card {{border: 1px solid rgba(128,128,128,0.28); border-radius: 10px; padding: 12px 14px;}}
 .tab-card .t {{font-weight: 700; margin-bottom: 4px;}}
 .tab-card .d {{font-size: .88rem; opacity: .85;}}
@@ -135,6 +135,18 @@ div.st-key-ov_chart_l.st-key-ov_chart_l, div.st-key-ov_chart_r.st-key-ov_chart_r
 .pdesc summary::after {{content: '\\25BE'; opacity: .6; transition: transform .15s;}}
 .pdesc[open] summary::after {{transform: rotate(180deg);}}
 .pdesc p {{font-size: .86rem; opacity: .85; margin: 8px 0 2px; line-height: 1.45;}}
+/* ---------- why it happens ---------- */
+.whyfig {{overflow-x: auto; margin: 4px 0 8px;}}
+.whyfig svg {{display: block; width: 100%; min-width: 960px; max-width: 1560px; height: auto; margin: 0 auto;}}
+.whykey {{display: flex; flex-wrap: wrap; gap: 6px 24px; font-size: .88rem; margin: 2px 0 8px; align-items: center;}}
+.whykey span {{display: inline-flex; align-items: center; gap: 8px;}}
+.whykey i {{display: inline-block; width: 34px;}}
+.whykey i.s {{border-top: 3px solid {PURPLE};}} .whykey i.h {{border-top: 2px dashed #8A8398;}}
+.whykey i.b {{height: 16px; border: 1.5px dashed currentColor; border-radius: 4px;}}
+.whykey b.o {{color: {ORANGE};}}
+[class*='st-key-why_part_'] {{min-height: 164px;}}
+[class*='st-key-why_part_'] [data-testid="stMarkdownContainer"] {{margin-bottom: 0;}}
+.wpart .t {{font-weight: 700; margin-bottom: 4px;}} .wpart .d {{font-size: .88rem; opacity: .85; line-height: 1.45;}}
 @media (max-width: 1100px) {{.kpis {{grid-template-columns: repeat(3, minmax(0, 1fr));}}
   .pcards, .tguide {{grid-template-columns: repeat(2, minmax(0, 1fr));}}}}
 </style>""", unsafe_allow_html=True)
@@ -173,6 +185,9 @@ def logo(fname, alt, height=None):
 
 
 personas, targets, by_persona, drivers, card, kpis = load()
+links = pd.read_csv(os.path.join(DATA, 'system_links.csv'))              # "Why it happens": tested links of the system
+sys_personas = pd.read_csv(os.path.join(DATA, 'system_personas.csv'))
+n_sup = int((links['status'] == 'Supported').sum())
 COLOR = dict(zip(personas['name'], personas['color']))
 ORDER = list(personas['name'])
 
@@ -261,7 +276,9 @@ st.markdown(
     f"</div></div></div>",
     unsafe_allow_html=True)
 
-tab_over, tab_pers, tab_target, tab_model = st.tabs(['Overview', 'Personas', 'Target list', 'Model'])
+# key + on_change: the buttons in "Why it happens" can open the other tabs
+tab_over, tab_pers, tab_why, tab_target, tab_model = st.tabs(
+    ['Overview', 'Personas', 'Why it happens', 'Target list', 'Model'], key='main_tab', on_change='rerun')
 
 # ------------------------------------------------------------------ OVERVIEW
 with tab_over:
@@ -270,6 +287,8 @@ with tab_over:
                              'commission sliders to test how CLTV changes with the OXXO / non-OXXO commission.'),
         ('Personas', ORANGE, 'One card per persona (size, CLTV, spend, OXXO share, account age, profile and Flip-Out '
                              'rate) plus a radar, heatmap or side-by-side view to compare them.'),
+        ('Why it happens', LAVENDER, 'Diagram of the OXXO dependency system (funding, declines, merchants, payroll, channel '
+                                     'and card mix): which links our data supports and which are hypotheses.'),
         ('Target list', LIGHT_BLUE, 'Users ranked by Flip-Out score. Filter by persona and score decile, set the campaign '
                                     'capacity and see the flip-outs captured by the model vs. random selection; '
                                     'download the contact list.'),
@@ -417,7 +436,7 @@ with tab_pers:
                'ecommerce_ratio': ('E-commerce share', lambda v: f'{v:.0%}'),
                'app_onboarded': ('Onboarded in app', lambda v: f'{v:.0%}'),
                'flipout_rate': ('Flip-Out rate', lambda v: f'{v:.0%}')}
-    view = st.radio('View', ['Radar', 'Heatmap', 'Side by side'], horizontal=True, label_visibility='collapsed')
+    view = st.radio('View', ['Radar', 'Heatmap', 'Side by side'], horizontal=True, label_visibility='collapsed', key='compare_view')
     chosen = st.multiselect('Personas to compare', ORDER, default=ORDER)
     sub = personas[personas['name'].isin(chosen)]
     if sub.empty:
@@ -474,6 +493,215 @@ with tab_pers:
         table = table.apply(lambda col: [METRICS[k][1](v) for k, v in zip(table.index, col)])
         table.index = [METRICS[k][0] for k in METRICS]
         st.dataframe(table, width='stretch')
+
+# ------------------------------------------------------------------ WHY IT HAPPENS (systemic view)
+# Arrows, signs and "supported / hypothesis" come from data/system_links.csv (notebook section 5); only the drawing is here.
+WHY = {   # part of the system: (title, what the data has, x, y, measured?)
+    'payroll': ('Payroll cycles', 'no field in the data', 20, 30, False),
+    'spei': ('SPEI', '1 - Cash-In share', 300, 30, True),
+    'topup': ('Top-ups', 'months with any funding', 20, 170, True),
+    'balance': ('Available balance', 'no field in the data', 20, 320, False),
+    'cash': ('Cash-In', 'share of funding in cash', 20, 470, True),
+    'decl': ('Payment declines', 'decline rate', 300, 240, True),
+    'div': ('Merchants', 'merchant diversity', 600, 30, True),
+    'tx': ('Purchase frequency', 'purchases per month', 880, 130, True),
+    'ecom': ('Channel mix', 'e-commerce share', 600, 345, True),
+    'card': ('Card mix', 'account level only', 880, 440, True),
+    'oxxo': ('OXXO dependency', 'OXXO share of purchases', 300, 574, True),
+    'flip': ('Flip-Out', 'spend moves', 1150, 30, True),
+}
+WHY_EDGES = {   # arrow: (points, position of its label)
+    ('payroll', 'spei'): ([(200, 63), (300, 63)], (245, 63)),
+    ('payroll', 'topup'): ([(110, 96), (110, 170)], (110, 130)),
+    ('topup', 'balance'): ([(110, 236), (110, 320)], (110, 275)),
+    ('balance', 'decl'): ([(200, 353), (250, 353), (250, 290), (300, 290)], (250, 326)),
+    ('decl', 'topup'): ([(300, 256), (250, 256), (250, 203), (200, 203)], (250, 228)),
+    ('cash', 'oxxo'): ([(200, 503), (340, 503), (340, 574)], (270, 503)),
+    ('oxxo', 'cash'): ([(300, 607), (110, 607), (110, 536)], (200, 607)),
+    ('spei', 'div'): ([(480, 50), (600, 50)], (540, 50)),
+    ('decl', 'div'): ([(480, 250), (530, 250), (530, 80), (600, 80)], (530, 165)),
+    ('decl', 'tx'): ([(480, 264), (565, 264), (565, 180), (880, 180)], (700, 180)),
+    ('decl', 'oxxo'): ([(400, 306), (400, 574)], (400, 480)),
+    ('tx', 'div'): ([(880, 150), (862, 150), (862, 68), (780, 68)], (815, 68)),
+    ('div', 'oxxo'): ([(620, 96), (620, 125), (585, 125), (585, 574)], (585, 470)),
+    ('ecom', 'decl'): ([(600, 378), (450, 378), (450, 306)], (520, 378)),
+    ('ecom', 'oxxo'): ([(690, 411), (690, 574)], (690, 500)),
+    ('card', 'div'): ([(880, 460), (845, 460), (845, 88), (780, 88)], (845, 325)),
+    ('card', 'ecom'): ([(880, 485), (815, 485), (815, 395), (780, 395)], (815, 440)),
+    ('tx', 'flip'): ([(1060, 163), (1150, 163)], (1103, 163)),
+    ('div', 'flip'): ([(780, 46), (1150, 46)], (1010, 46)),
+    ('decl', 'flip'): ([(480, 284), (1150, 284)], (1010, 284)),
+    ('ecom', 'flip'): ([(780, 365), (1150, 365)], (1010, 365)),
+    ('oxxo', 'flip'): ([(1060, 607), (1150, 607)], (1103, 607)),
+}
+WHY_BOX = {'oxxo': (760, 66), 'flip': (110, 610)}          # default node size 180 x 66
+DRIVER_OF = {'tx': 'tx_count', 'div': 'merchant_entropy', 'ecom': 'ecommerce_ratio', 'decl': 'decline_rate', 'oxxo': 'oxxo_share'}
+WHY_TAG = {'spei': 'chart on this page', 'topup': 'chart on this page', 'cash': 'chart on this page', 'card': 'not in any view or driver',
+           'payroll': 'not in any view or driver', 'balance': 'not in any view or driver', 'flip': 'Target list'}
+WHY_REASON = {'not measured': 'Not measured in our data', 'no change over time': 'Level never changes: not testable',
+              'tested, not confirmed': 'Tested, not confirmed', 'data points the other way': 'Tested; the data points the other way',
+              'sign flips for OXXO-heavy users': 'Tested; the sign flips for OXXO-heavy users', 'as expected': 'Sign as expected',
+              'opposite of expected': 'Sign is the opposite of what we expected'}
+driver_rank = {f: i for i, f in enumerate(drivers.sort_values('mean_abs_shap', ascending=False)['feature'], 1)}
+
+
+def minus(sign):
+    return '+' if sign == '+' else '−'
+
+
+def why_svg():
+    dark = LABEL_INK != '#000000'
+    solid, dash, page = ('#A986F5', '#A79FB8', '#14121A') if dark else (PURPLE, '#6F687D', '#FFFFFF')
+    out = [f"<svg viewBox='0 0 1270 660' role='img' aria-label='Causal diagram of OXXO dependency: {n_sup} of {len(links)} "
+           f"arrows are supported by the data, the rest are hypotheses'><defs>"]
+    for name, color in (('S', solid), ('H', dash)):
+        out.append(f"<marker id='why{name}' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='11' markerHeight='11' "
+                   f"markerUnits='userSpaceOnUse' orient='auto'><path d='M0 0L10 5L0 10z' fill='{color}'/></marker>")
+    out.append('</defs>')
+    order = links.sort_values('status')                                  # hypotheses first, supported arrows on top
+    for _, r in order.iterrows():
+        pts, _ = WHY_EDGES[(r['src'], r['dst'])]
+        s = r['status'] == 'Supported'
+        path = 'M' + 'L'.join(f'{x} {y}' for x, y in pts)
+        out.append(f"<path d='{path}' fill='none' stroke='{solid if s else dash}' stroke-width='{3 if s else 1.6}' "
+                   f"stroke-dasharray='{'none' if s else '6 5'}' marker-end='url(#why{'S' if s else 'H'})'/>")
+    for k, (title, sub, x, y, measured) in WHY.items():
+        bw, bh = WHY_BOX.get(k, (180, 66))
+        stroke = ORANGE if k in ('oxxo', 'flip') else 'currentColor'
+        tag = f"Model driver #{driver_rank[DRIVER_OF[k]]}" if k in DRIVER_OF else WHY_TAG[k]
+        out.append(f"<rect x='{x}' y='{y}' width='{bw}' height='{bh}' rx='9' fill='{page}' stroke='{stroke}' "
+                   f"stroke-width='{2.2 if k in ('oxxo', 'flip') else 1.3}' stroke-dasharray='{'none' if measured else '4 4'}'/>")
+        cx, top = x + bw / 2, y + bh / 2 - 13
+        lines = ([(title, 15, 700, 1), ('spend moves', 11.5, 400, .85), ('outside OXXO', 11.5, 400, .85), ('Target list', 11.5, 600, .85)]
+                 if k == 'flip' else [(title, 14.5, 700, 1), (sub, 11.5, 400, .85), (tag, 11.5, 600, .85)])
+        for i, (txt, size, weight, op) in enumerate(lines):
+            out.append(f"<text x='{cx}' y='{top + i * 18}' text-anchor='middle' font-size='{size}' font-weight='{weight}' "
+                       f"fill='currentColor' opacity='{op}'>{h(txt)}</text>")
+    for _, r in order.iterrows():
+        (lx, ly), s = WHY_EDGES[(r['src'], r['dst'])][1], r['status'] == 'Supported'
+        out.append(f"<rect x='{lx - 23}' y='{ly - 11}' width='46' height='22' rx='11' fill='{solid if s else page}' "
+                   f"stroke='{solid if s else dash}' stroke-width='1.3'/>"
+                   f"<text x='{lx - 10}' y='{ly + 6}' text-anchor='middle' font-size='17' font-weight='700' "
+                   f"fill='{page if s else 'currentColor'}'>{minus(r['sign'])}</text>"
+                   f"<text x='{lx + 8}' y='{ly + 4}' text-anchor='middle' font-size='11.5' font-weight='600' "
+                   f"fill='{page if s else 'currentColor'}'>{r['id']}</text>")
+    for lx, ly, t in ((166, 278, 'R1'), (236, 556, 'R2')):
+        out.append(f"<text x='{lx}' y='{ly + 5}' text-anchor='middle' font-size='14' font-weight='700' fill='{ORANGE}'>{t}</text>")
+    return ''.join(out) + '</svg>'
+
+
+def go_to(tab, view=None):
+    st.session_state['main_tab'] = tab
+    if view:
+        st.session_state['compare_view'] = view
+
+
+with tab_why:
+    L = {(r['src'], r['dst']): r for _, r in links.iterrows()}
+
+    def rng(src, dst, kind, fmt='{:+.2f}'):
+        a, b = (fmt.format(L[(src, dst)][f'{kind}_{y}']).replace('-', '−') for y in ('2025', '2026'))
+        return f'{a} in 2025 and {b} in 2026'
+
+    section('Why it happens', 'the OXXO dependency system')
+    st.markdown(f"<div class='note'>{n_sup} of {len(links)} arrows are supported by our data; {len(links) - n_sup} are hypotheses. "
+                "Supported means a consistent association, not proof that one thing causes the other.</div>"
+                "<div class='whykey'><span><i class='s'></i>Supported by our data</span><span><i class='h'></i>Hypothesis</span>"
+                "<span><b>+</b> both move the same way</span><span><b>−</b> they move in opposite ways</span>"
+                "<span><i class='b'></i>Not measured</span><span><b class='o'>R1, R2</b> possible self-reinforcing loops</span>"
+                f"</div><div class='whyfig'>{why_svg()}</div>"
+                "<div class='note'>The number on each arrow is its row in the evidence table. The last line of each box is the "
+                "dashboard view or model driver that shows it. On a phone, scroll the diagram sideways.</div>", unsafe_allow_html=True)
+
+    section('What the diagram tells us')
+    st.markdown(
+        f"- **Online purchases come with declines, and declines come before a narrower set of merchants.** Users who buy more online "
+        f"have more declines (rank correlation {rng('ecom', 'decl', 'across')}). After a month with more declines, the same user "
+        f"buys from a less varied set of merchants (arrow 9; the effect is small: "
+        f"{rng('decl', 'div', 'same_user')} standard deviations).\n"
+        f"- **Cash-In is not linked to OXXO dependency in our data.** Across users the correlation is slightly negative "
+        f"({rng('cash', 'oxxo', 'across')}) and for the same user it is about zero, so loop R2 is not confirmed.\n"
+        f"- **We see no sign that declines push users back to OXXO.** Users with more declines use OXXO less "
+        f"({rng('decl', 'oxxo', 'across')}), the opposite of what we expected.\n"
+        f"- **Users who lean more on OXXO are slightly less likely to flip out** (arrow 22), and the link is weak. Buying rarely is "
+        f"the stronger signal (arrow 18).\n"
+        f"- **Loop R1 (top-ups, balance, declines) cannot be checked yet:** balance is not in the data, and the link from declines to "
+        f"top-ups changes sign for OXXO-heavy users.")
+
+    section('Where to see each part')
+    miss = 'Not in any dashboard view or model driver.'
+    HEAT = ('Open Personas heatmap', 'Personas', 'Heatmap')
+    MODEL = ('Open Model drivers', 'Model', None)
+    PARTS = [
+        ('Funding: Cash-In and SPEI', 'Chart below. The data has the Cash-In share of funding; SPEI is everything else, so the two '
+         'are one measurement. Neither is an input of the model.', []),
+        ('Top-ups and balance', f'Top-ups: chart below (months with any funding). Balance: {miss[0].lower()}{miss[1:]}', []),
+        ('Payroll cycles', f'{miss} Rows are monthly, so pay dates cannot be seen. All its arrows are hypotheses.', []),
+        ('Payment declines', f"Model driver #{driver_rank['decline_rate']} of {len(drivers)} (decline rate) and chart below. "
+         'The reason for each decline is not in our data.', [MODEL]),
+        ('Merchants', f"Personas heatmap (merchant diversity) and model driver #{driver_rank['merchant_entropy']}.", [HEAT, MODEL]),
+        ('Purchase frequency', f"Personas heatmap (purchases / month) and model driver #{driver_rank['tx_count']}, the strongest.", [HEAT, MODEL]),
+        ('Channel mix', f"Personas heatmap (e-commerce share) and model driver #{driver_rank['ecommerce_ratio']}.", [HEAT, MODEL]),
+        ('Card mix', f'{miss} We only have the account level; physical vs. digital card is not recorded.', []),
+        ('OXXO dependency and Flip-Out', f"Overview (OXXO spend share), model drivers #{driver_rank['oxxo_share']}, "
+         f"#{driver_rank['non_oxxo_share_obs']} and #{driver_rank['oxxo_share_change']}, and Target list (Flip-Out scores).",
+         [('Open Overview', 'Overview', None), ('Open Target list', 'Target list', None)]),
+    ]
+    with st.container(key='why_parts'):
+        for start in range(0, len(PARTS), 3):
+            for j, (col, (title, text, btns)) in enumerate(zip(st.columns(3), PARTS[start:start + 3])):
+                with col.container(border=True, key=f'why_part_{start + j}'):
+                    st.markdown(f"<div class='wpart'><div class='t'>{h(title)}</div><div class='d'>{h(text)}</div></div>", unsafe_allow_html=True)
+                    if btns:
+                        with st.container(horizontal=True):
+                            for lab, tab, view in btns:
+                                st.button(lab, key=f'why_{start + j}_{tab}', on_click=go_to, args=(tab, view))
+
+    section('Funding and declines by persona', '2025, average user')
+    fig = go.Figure()
+    names = ['Cash-In share of funding', 'SPEI share (the rest)', 'Months with a top-up', 'Decline rate']
+    for _, s in sys_personas.iterrows():
+        vals = [s['cash_in_share'], 1 - s['cash_in_share'], s['months_with_topup'], s['decline_rate']]
+        fig.add_bar(x=names, y=vals, name=s['name'], marker_color=COLOR[s['name']], text=[f'{v:.0%}' for v in vals],
+                    textposition='outside', cliponaxis=False,
+                    hovertemplate=f"<b>{s['name']}</b><br>%{{x}}: %{{y:.1%}}<extra></extra>")
+    fig.update_layout(barmode='group', yaxis=dict(tickformat='.0%', range=[0, 1]))
+    st.plotly_chart(style(fig, 380), width='stretch')
+    st.caption('Cash-In share is similar in the four personas (77% to 80%), including the OXXO-Dependent Loyalist. '
+               'Treating the rest of the funding as SPEI is our assumption.'
+               if sys_personas['cash_in_share'].between(.765, .805).all() else
+               'Treating the rest of the funding as SPEI is our assumption.')
+
+    section('Evidence for each arrow')
+    pick = st.segmented_control('Show', ['All', 'Supported', 'Hypothesis'], default='All', label_visibility='collapsed', key='why_pick') or 'All'
+    t = links if pick == 'All' else links[links['status'] == pick]
+
+    def two(r, kind, d=2):
+        return '' if pd.isna(r[f'{kind}_2025']) else ' / '.join(f"{r[f'{kind}_{y}']:+.{d}f}" for y in ('2025', '2026')).replace('-', '−')
+
+    st.dataframe(pd.DataFrame({
+        '#': t['id'], 'Arrow': [f"{WHY[r['src']][0]} → {WHY[r['dst']][0]}" for _, r in t.iterrows()],
+        'Sign': t['sign'].map(minus), 'Status': t['status'], 'Why': t['reason'].map(WHY_REASON),
+        'Across users': [two(r, 'across') if r['kind'] != 'model' else '' for _, r in t.iterrows()],
+        'Same user, next month': [two(r, 'same_user', 3) if r['kind'] != 'model' else '' for _, r in t.iterrows()],
+        'OXXO-heavy users': [two(r, 'heavy') for _, r in t.iterrows()],
+        'Flip-Out AUC': [' / '.join(f"{r[f'across_{y}']:.2f}" for y in ('2025', '2026')) if r['kind'] == 'model' else '' for _, r in t.iterrows()],
+        'Flip-Out coefficient': [two(r, 'same_user') if r['kind'] == 'model' else '' for _, r in t.iterrows()],
+    }), hide_index=True, width='stretch', height=38 + 35 * len(t))
+    with st.expander('How an arrow earns "Supported"'):
+        st.markdown(
+            '- Each cell shows 2025 / 2026. An arrow must pass every check in both years.\n'
+            '- **Across users:** rank correlation between user averages, at least 0.05 in size.\n'
+            '- **Same user, next month:** when a user is above their own normal level this month, does the other variable move next month? '
+            'Standardized effect of at least 0.02 whose 95% interval excludes zero, with the same sign. It controls for user, month, purchase '
+            'frequency and the current level of the outcome.\n'
+            '- **OXXO-heavy users** (at least 30% OXXO share): the across-user sign must not change. We added this check after seeing '
+            'the merchant result; it can only turn a supported arrow into a hypothesis.\n'
+            '- **Arrows into Flip-Out:** AUC at least 0.02 away from 0.50 (below 0.50 means a negative link) and a coefficient of at least '
+            '0.05 with the same sign, in the two model snapshots (T1 and T2).\n'
+            '- Shares come from a few purchases a month, and OXXO share and e-commerce share are parts of the same total, so some links are '
+            'partly mechanical (arrow 15 is the clearest case). Flip-Out compares users with their own past, so users who buy rarely '
+            'swing more.')
 
 # ------------------------------------------------------------------ TARGET LIST
 with tab_target:
