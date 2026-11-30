@@ -78,7 +78,7 @@ div.st-key-ov_chart_l.st-key-ov_chart_l, div.st-key-ov_chart_r.st-key-ov_chart_r
 .stTabs [data-baseweb="tab"] {{font-weight: 600;}}
 
 /* ---------- tab guide (one grid row = equal heights) ---------- */
-.tguide {{display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 6px 0 14px;}}
+.tguide {{display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin: 6px 0 14px;}}
 .tab-card {{border: 1px solid rgba(128,128,128,0.28); border-radius: 10px; padding: 12px 14px;}}
 .tab-card .t {{font-weight: 700; margin-bottom: 4px;}}
 .tab-card .d {{font-size: .88rem; opacity: .85;}}
@@ -135,6 +135,15 @@ div.st-key-ov_chart_l.st-key-ov_chart_l, div.st-key-ov_chart_r.st-key-ov_chart_r
 .pdesc summary::after {{content: '\\25BE'; opacity: .6; transition: transform .15s;}}
 .pdesc[open] summary::after {{transform: rotate(180deg);}}
 .pdesc p {{font-size: .86rem; opacity: .85; margin: 8px 0 2px; line-height: 1.45;}}
+/* ---------- restriction cards ---------- */
+.rcard {{border: 1px solid rgba(128,128,128,0.28); border-left: 5px solid {ORANGE}; border-radius: 10px;
+  padding: 14px 18px 10px; margin: 0 0 14px;}}
+.rcard .rt {{font-weight: 700; font-size: 1.08rem; margin-bottom: 6px;}}
+.rcard .rg {{display: grid; grid-template-columns: 1fr 2fr 1fr; gap: 18px;}}
+.rcard .rh {{font-size: .74rem; text-transform: uppercase; letter-spacing: .04em; opacity: .6; margin-bottom: 3px;}}
+.rcard .rb {{font-size: .9rem; line-height: 1.5;}}
+.rcard .rb ul {{margin: 0; padding-left: 1.1rem;}}
+@media (max-width: 1100px) {{.rcard .rg {{grid-template-columns: 1fr;}}}}
 @media (max-width: 1100px) {{.kpis {{grid-template-columns: repeat(3, minmax(0, 1fr));}}
   .pcards, .tguide {{grid-template-columns: repeat(2, minmax(0, 1fr));}}}}
 </style>""", unsafe_allow_html=True)
@@ -261,7 +270,8 @@ st.markdown(
     f"</div></div></div>",
     unsafe_allow_html=True)
 
-tab_over, tab_pers, tab_target, tab_model = st.tabs(['Overview', 'Personas', 'Target list', 'Model'])
+tab_over, tab_pers, tab_target, tab_model, tab_rules = st.tabs(
+    ['Overview', 'Personas', 'Target list', 'Model', 'Restrictions'])
 
 # ------------------------------------------------------------------ OVERVIEW
 with tab_over:
@@ -275,6 +285,8 @@ with tab_over:
                                     'download the contact list.'),
         ('Model', PURPLE_DARK, 'Current Flip-Out model: test metrics (PR-AUC, capture and lift at 10%), top drivers, '
                                'performance by persona and a comparison with the previous model.'),
+        ('Restrictions', ORANGE, 'How the product handles late labels, monthly refreshes, limited contact capacity, '
+                                 'privacy and missing data.'),
     ]
     # Screen 1 (first window, with the banner and tab bar above): tab guide + KPIs
     with st.container(key='ov_screen1'):
@@ -635,3 +647,81 @@ with tab_model:
     st.dataframe(comp.style.format({'PR-AUC': '{:.3f}', 'ROC-AUC': '{:.3f}', 'Capture at 10%': '{:.1%}', 'Lift at 10%': '{:.2f}x'}),
                  hide_index=True, width='stretch')
     st.markdown('\n'.join(f'- {c}' for c in card['changes']))
+
+# ------------------------------------------------------------------ RESTRICTIONS
+with tab_rules:
+    section('Operating restrictions', 'what limits the product in real use, and how it handles each one')
+    st.markdown("<div class='note'>Each card states the restriction, how the product deals with it today, and where "
+                "it shows up in this dashboard.</div>", unsafe_allow_html=True)
+
+    n_elig = kpis['eligible_users']
+    n_cap = int(round(n_elig * 0.10))
+    counter = by_persona.loc[by_persona['persona'].str.startswith('Counter'), 'pct_in_top10']
+    counter_pct = f"{counter.iloc[0]:.1%}" if len(counter) else 'very few'
+
+    def rule_card(title, meaning, handling, where):
+        items = ''.join(f'<li>{h(x)}</li>' for x in handling)
+        st.markdown(
+            f"<div class='rcard'><div class='rt'>{h(title)}</div><div class='rg'>"
+            f"<div><div class='rh'>What it means</div><div class='rb'>{h(meaning)}</div></div>"
+            f"<div><div class='rh'>How the product handles it</div><div class='rb'><ul>{items}</ul></div></div>"
+            f"<div><div class='rh'>Where you see it</div><div class='rb'>{h(where)}</div></div>"
+            f"</div></div>", unsafe_allow_html=True)
+
+    rule_card(
+        'Labels arrive 2 months late',
+        'A Flip-Out is defined over the 2 months after the scoring date, so we only know whether a user flipped out '
+        'once both months have closed.',
+        ['Snapshot design: features use only the 6 months before the snapshot date T; the label uses the 2 months after T.',
+         'The model is trained on T1 = 31-Dec-2025, whose outcome months (Jan-Feb 2026) closed before the test snapshot '
+         'T2 = 31-May-2026, so no future label leaks into training.',
+         'In operation, each month users are scored with the model trained on the latest snapshot whose labels have '
+         'already closed (2 months back), and campaign results are read 2 months after the contact.'],
+        'Model tab > Training and test setup. Target list: "Flipped out" is the real Jun-Jul 2026 outcome, used only '
+        'as a backtest.')
+
+    rule_card(
+        'Data refreshes monthly',
+        'Behaviour arrives as one row per user per month, so scores and personas can only change once a month.',
+        ['All features are monthly aggregates, so the product runs on a monthly cycle: refresh data, re-score users, '
+         'update the contact list.',
+         'The scaler, PCA and K-Means were fitted on 2025 and are applied to new months without refitting, so a persona '
+         'means the same thing every month.',
+         'The persona mix moves over time (more users became Engaged Mobile Power Users in 2026), so before each refresh '
+         'the score and persona distributions should be compared with the training period; a large shift triggers '
+         'retraining.'],
+        'Header: "Flip-Out scores as of 31-May-2026". Personas tab: personas built on 2025 behaviour.')
+
+    rule_card(
+        'Contact capacity is limited',
+        'Marketing cannot contact every eligible user, so the score must decide who goes first.',
+        [f"The cut-off is set by capacity, not by a 0.5 probability: by default the top 10% of scores, about "
+         f"{n_cap:,} of {n_elig:,} eligible users.",
+         'Users are ranked by score and the flip-outs captured are compared with a random selection of the same size '
+         '(lift).',
+         f"Known gap: a single global ranking almost ignores the Counter-onboarded Steady Spenders ({counter_pct} of them "
+         f"reach the top 10%). Reserving part of the capacity per persona fixes this."],
+        'Target list: capacity slider, captured flip-outs vs. random. Model tab: performance by persona.')
+
+    rule_card(
+        'Privacy must be protected',
+        'The product works with individual card behaviour, which must not be exposed beyond what a campaign needs.',
+        ['The data is a synthetic dataset built to mimic real behaviour; it contains no real customers.',
+         'Users appear only under a pseudonymous key; there are no names, phone numbers, e-mails or addresses.',
+         'Most views are aggregated by persona; only the contact list is user-level, and it carries just the fields '
+         'needed to run a campaign.',
+         'In a real deployment, the key would be joined to customer contact data only inside Spin\'s systems.'],
+        'Target list: pseudonymous user key and download. Overview and Personas: aggregates only.')
+
+    rule_card(
+        'Some data is missing',
+        'The dataset has no decline reasons, no payroll or income data, and no exact amount spent at OXXO.',
+        ['Decline reasons: the model only sees the decline rate, so it cannot tell insufficient funds from other '
+         'rejections.',
+         'Payroll: users whose salary lands in Spin cannot be told apart from users who only top up in cash.',
+         'OXXO spend is estimated as OXXO share of transactions x monthly spend; the label should be recalculated if '
+         'Spin provides exact amounts.',
+         'Structural gaps are kept as gaps with a flag (e.g. no funding in the month) instead of being filled with '
+         'invented values.',
+         'These fields are on the list of data to request from Spin for the next iteration.'],
+        'Overview: "OXXO spend share" tooltip. Model tab: drivers (decline rate is the only friction signal).')
