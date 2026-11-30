@@ -50,12 +50,22 @@ st.markdown(f"""
 .spin-header .sub {{font-size: clamp(.9rem, 1.9vh, 1.2rem); opacity: .92; line-height: 1.5; max-width: 95ch;}}
 
 /* Screen 1: cards + KPIs fill the rest of the first window (banner and tabs above). */
-.st-key-ov_screen1 {{min-height: calc(100vh - var(--top-fixed) - var(--hdr-h)); justify-content: space-evenly; row-gap: 0;}}
+.st-key-ov_screen1 {{--tile: clamp(72px, 12vh, 130px);      /* closed drop-down; --sp = same space above, between and below */
+  --sp: max(14px, calc((100vh - var(--top-fixed) - var(--hdr-h) - var(--tile) - 112px) / 3));
+  box-sizing: border-box; min-height: calc(100vh - var(--top-fixed) - var(--hdr-h)); padding: var(--sp) 0;
+  justify-content: flex-start; row-gap: 14px;}}
+.st-key-ov_screen1 > :last-child {{margin-top: auto;}}             /* a card opens into the space above the KPIs */
+.st-key-ov_screen1:has(details[open]) {{padding-bottom: min(var(--sp), 14px);}}
 .st-key-ov_screen1 [data-testid="stMarkdownContainer"] {{margin-bottom: 0;}}   /* Streamlit's -1rem would skew the spacing */
 .st-key-ov_screen1 .tguide, .st-key-ov_screen1 .kpis {{margin: 0;}}
-.st-key-ov_screen1 .tab-card {{min-height: clamp(130px, 25vh, 290px); padding: clamp(12px, 2.2vh, 26px) clamp(14px, 1.3vw, 24px);}}
-.st-key-ov_screen1 .tab-card .t {{font-size: clamp(1rem, 2.2vh, 1.4rem); margin-bottom: clamp(4px, 1vh, 12px);}}
-.st-key-ov_screen1 .tab-card .d {{font-size: clamp(.88rem, 1.75vh, 1.12rem); line-height: 1.5;}}
+.st-key-ov_screen1 .tab-card .t {{font-size: clamp(1rem, 2.2vh, 1.4rem); min-height: calc(var(--tile) - 5px);
+  padding: 0 clamp(14px, 1.3vw, 24px);}}
+.st-key-ov_screen1 .tab-card .d {{font-size: clamp(.86rem, 1.7vh, 1.1rem); line-height: 1.45;
+  padding: 0 clamp(14px, 1.3vw, 24px) clamp(12px, 2vh, 22px);}}
+@media (max-height: 850px) {{    /* short windows: give the open text the space above the cards, so the KPIs stay in view */
+  .st-key-ov_screen1:has(details[open]) {{padding-top: 12px; padding-bottom: 8px; row-gap: 10px;}}
+  .st-key-ov_screen1 .tab-card[open] .t {{min-height: 58px;}}
+  .st-key-ov_screen1 .tab-card .d {{line-height: 1.4;}}}}
 
 /* Screen 2: both charts + the commission box fit in one window below the toolbar. */
 /* chart height = window - toolbar - section titles - commission box (~214px) - 1rem gap - 1.5rem breathing room */
@@ -79,9 +89,15 @@ div.st-key-ov_chart_l.st-key-ov_chart_l, div.st-key-ov_chart_r.st-key-ov_chart_r
 .stTabs [data-baseweb="tab"] {{font-weight: 600;}}
 
 /* ---------- tab guide (one grid row = equal heights) ---------- */
-.tguide {{display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; margin: 6px 0 14px;}}
-.tab-card {{border: 1px solid rgba(128,128,128,0.28); border-radius: 10px; padding: 12px 14px;}}
-.tab-card .t {{font-weight: 700; margin-bottom: 4px;}}
+.tguide {{display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; margin: 6px 0 14px; align-items: start;}}
+.tab-card {{border: 1px solid rgba(128,128,128,0.28); border-radius: 10px; box-sizing: border-box;}}
+.tab-card .t {{font-weight: 700; cursor: pointer; list-style: none; display: flex; align-items: center;
+  justify-content: space-between; gap: 8px;}}
+.tab-card .t::-webkit-details-marker {{display: none;}}
+.tab-card .t::after {{content: ''; flex: 0 0 auto; width: 8px; height: 8px; border: solid currentColor; border-width: 0 2px 2px 0;
+  opacity: .6; transform: translateY(-2px) rotate(45deg);}}
+.tab-card[open] .t::after {{transform: translateY(2px) rotate(225deg);}}
+.tab-card .t:focus-visible {{outline: 2px solid {PURPLE}; outline-offset: 2px; border-radius: 8px;}}
 .tab-card .d {{font-size: .88rem; opacity: .85;}}
 
 /* ---------- KPI tiles: identical size in every tab (always 5 per row) ---------- */
@@ -298,8 +314,8 @@ st.markdown(
     unsafe_allow_html=True)
 
 # key + on_change: the buttons in "Why it happens" can open the other tabs
-tab_over, tab_pers, tab_why, tab_target, tab_model, tab_act = st.tabs(
-    ['Overview', 'Personas', 'Why it happens', 'Target list', 'Model', 'Act'], key='main_tab', on_change='rerun')
+tab_over, tab_pers, tab_target, tab_model, tab_why, tab_act = st.tabs(
+    ['Overview', 'Personas', 'Target list', 'Model', 'Why it happens', 'Act'], key='main_tab', on_change='rerun')
 
 # ------------------------------------------------------------------ OVERVIEW
 with tab_over:
@@ -308,21 +324,21 @@ with tab_over:
                              'commission sliders to test how CLTV changes with the OXXO / non-OXXO commission.'),
         ('Personas', ORANGE, 'One card per persona (size, CLTV, spend, OXXO share, account age, profile and Flip-Out '
                              'rate) plus a radar, heatmap or side-by-side view to compare them.'),
-        ('Why it happens', LAVENDER, 'Diagram of the OXXO dependency system (funding, declines, merchants, payroll, channel '
-                                     'and card mix): which links our data supports and which are hypotheses.'),
         ('Target list', LIGHT_BLUE, 'Users ranked by Flip-Out score. Filter by persona and score decile, set the campaign '
                                     'capacity and see the flip-outs captured by the model vs. random selection; '
                                     'download the contact list.'),
         ('Model', PURPLE_DARK, 'Current Flip-Out model: test metrics (PR-AUC, capture and lift at 10%), top drivers, '
                                'performance by persona and a comparison with the previous model.'),
+        ('Why it happens', LAVENDER, 'Diagram of the OXXO dependency system (funding, declines, merchants, payroll, channel '
+                                     'and card mix): which links our data supports and which are hypotheses.'),
         ('Act', VIOLET, 'What to do first: actions ranked by impact, evidence and effort, and a pilot with a control group '
                         'to prove that the first one works.'),
     ]
     # Screen 1 (first window, with the banner and tab bar above): tab guide + KPIs
     with st.container(key='ov_screen1'):
         st.markdown("<div class='tguide'>" + ''.join(
-            f"<div class='tab-card' style='border-top:4px solid {color}'><div class='t'>{name}</div>"
-            f"<div class='d'>{h(desc)}</div></div>" for name, color, desc in TAB_GUIDE) + "</div>", unsafe_allow_html=True)
+            f"<details class='tab-card' style='border-top:4px solid {color}'><summary class='t'>{name}</summary>"
+            f"<div class='d'>{h(desc)}</div></details>" for name, color, desc in TAB_GUIDE) + "</div>", unsafe_allow_html=True)
 
         changed = abs(cltv_user - kpis['cltv_per_user']) > 0.005
         d_cltv = cltv_user - kpis['cltv_per_user']
