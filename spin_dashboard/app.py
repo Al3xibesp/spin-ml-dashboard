@@ -135,6 +135,34 @@ div.st-key-ov_chart_l.st-key-ov_chart_l, div.st-key-ov_chart_r.st-key-ov_chart_r
 .pdesc summary::after {{content: '\\25BE'; opacity: .6; transition: transform .15s;}}
 .pdesc[open] summary::after {{transform: rotate(180deg);}}
 .pdesc p {{font-size: .86rem; opacity: .85; margin: 8px 0 2px; line-height: 1.45;}}
+/* ---------- Delivery 1 / Delivery 2 setup cards ---------- */
+.dcards {{display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 4px 0 6px;}}
+.dcard {{border: 1px solid rgba(128,128,128,0.28); border-radius: 10px; padding: 10px 16px;}}
+.dcard .dk {{font-size: .74rem; text-transform: uppercase; letter-spacing: .04em; opacity: .6;}}
+.dcard .dv {{font-weight: 700; font-size: 1.05rem; margin: 2px 0;}}
+.dcard .dn {{font-size: .85rem; opacity: .8;}}
+
+/* ---------- experiment timeline ---------- */
+.xline {{display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 6px 0 6px; position: relative;}}
+.xcard {{border: 1px solid rgba(128,128,128,0.28); border-radius: 10px; padding: 12px 14px; display: flex;
+  flex-direction: column; gap: 6px; min-width: 0;}}
+.xtop {{display: flex; align-items: center; gap: 8px;}}
+.xn {{width: 24px; height: 24px; border-radius: 50%; background: {PURPLE}; color: {WHITE}; font-weight: 700;
+  font-size: .8rem; display: inline-flex; align-items: center; justify-content: center;}}
+.xd {{font-size: .8rem; opacity: .65; font-variant-numeric: tabular-nums;}}
+.xt {{font-weight: 700; font-size: 1rem; line-height: 1.3;}}
+.xr {{font-size: .86rem; opacity: .85; line-height: 1.4; flex: 1 1 auto;}}
+.xb {{align-self: flex-start; font-size: .8rem; font-weight: 700; padding: 3px 10px; border-radius: 999px;}}
+.xb.rej {{background: rgba(220,38,38,.12); color: #b91c1c;}}
+.xb.neu {{background: rgba(128,128,128,.16);}}
+.xb.ok {{background: rgba(22,163,74,.13); color: #15803d;}}
+.xb.fin {{background: {PURPLE}; color: {WHITE};}}
+.xdet {{border-top: 1px solid rgba(128,128,128,0.25); padding-top: 6px; font-size: .82rem;}}
+.xdet summary {{cursor: pointer; font-weight: 600; opacity: .8;}}
+.xdet ul {{margin: 6px 0 4px; padding-left: 1.1rem; opacity: .85;}}
+.xrun {{opacity: .6; font-size: .76rem; word-break: break-word;}}
+@media (max-width: 1100px) {{.xline {{grid-template-columns: repeat(2, minmax(0, 1fr));}} .dcards {{grid-template-columns: 1fr;}}}}
+
 /* ---------- restriction cards ---------- */
 .rcard {{border: 1px solid rgba(128,128,128,0.28); border-left: 5px solid {ORANGE}; border-radius: 10px;
   padding: 14px 18px 10px; margin: 0 0 14px;}}
@@ -627,71 +655,122 @@ with tab_model:
         st.markdown(f"- **Basis:** {rec['basis']}\n- **Frozen:** {rec['freeze']}\n"
                     + '\n'.join(f'- {w}' for w in rec['why']))
 
-    # ---------- Delivery 1 vs Delivery 2
-    section('Delivery 1 vs. Delivery 2', 'Flip-Out model, same T2 out-of-time test and same label')
-    comp12 = pd.DataFrame({
-        'Delivery': ['Delivery 1', 'Delivery 2', 'Random selection'],
-        'Model': ['Gradient boosting (HistGB)', 'XGBoost', '-'],
-        'Training data': ['Snapshot T1 only (Dec 2025)', 'Monthly snapshots Jun 2025 - Mar 2026', '-'],
-        'Selection': ['Random 5-fold CV on T1', '4-fold temporal CV', '-'],
-        'CV PR-AUC': [f"{card['cv_pr_auc']:.3f}", f"{fo['temporal_cv_pr_auc']['mean']:.3f}", '-'],
-        'PR-AUC (T2)': [cur['pr_auc'], fo['t2']['pr_auc'], base],
-        'ROC-AUC (T2)': [cur['roc_auc'], fo['t2']['roc_auc'], 0.5],
-        'Precision at 10%': [cur['precision_top10'], fo['t2']['precision_top10'], base],
-        'Capture at 10%': [cur['capture_top10'], fo['t2']['capture_top10'], 0.10],
-        'Lift at 10%': [cur['lift_top10'], fo['t2']['lift_top10'], 1.0]})
-    st.dataframe(comp12.style.format({'PR-AUC (T2)': '{:.3f}', 'ROC-AUC (T2)': '{:.3f}', 'Precision at 10%': '{:.1%}',
-                                      'Capture at 10%': '{:.1%}', 'Lift at 10%': '{:.2f}x'}),
-                 hide_index=True, width='stretch')
-    st.caption('The two CV numbers use different schemes (random folds on one snapshot vs. folds ordered in time), so '
-               'compare the models on the T2 columns. Delivery 2 also adds two Flip-In models, shown below.')
+    # ---------- Delivery 1 vs Delivery 2 (small multiples: one panel per metric, each on its own scale)
+    section('Delivery 1 vs. Delivery 2', 'Flip-Out model, same label and same T2 out-of-time test')
+    st.markdown(
+        "<div class='dcards'>"
+        f"<div class='dcard' style='border-top:4px solid {LIGHT_BLUE}'><div class='dk'>Delivery 1</div>"
+        f"<div class='dv'>Gradient boosting (HistGB)</div><div class='dn'>Trained on snapshot T1 only (Dec 2025) - "
+        f"selected with random 5-fold CV on T1 (PR-AUC {card['cv_pr_auc']:.3f})</div></div>"
+        f"<div class='dcard' style='border-top:4px solid {PURPLE}'><div class='dk'>Delivery 2</div>"
+        f"<div class='dv'>XGBoost, frozen</div><div class='dn'>Trained on monthly snapshots Jun 2025 - Mar 2026 - "
+        f"selected with 4-fold temporal CV (PR-AUC {fo['temporal_cv_pr_auc']['mean']:.3f})</div></div>"
+        "</div>", unsafe_allow_html=True)
 
-    fi_rows = []
-    for lab, nice in [('flip_in_liquidity', 'Flip-In liquidity (starts adding cash funding)'),
-                      ('flip_in_commercial', 'Flip-In commercial (starts buying at OXXO)')]:
-        m = frozen[lab]
-        fi_rows.append({'Label (new in Delivery 2)': nice, 'Model': 'XGBoost',
-                        'Temporal CV PR-AUC': m['temporal_cv_pr_auc']['mean'], 'PR-AUC (T2)': m['t2']['pr_auc'],
-                        'Base rate': m['t2']['base_rate'], 'ROC-AUC (T2)': m['t2']['roc_auc'],
-                        'Capture at 10%': m['t2']['capture_top10'], 'Lift at 10%': m['t2']['lift_top10']})
-    st.dataframe(pd.DataFrame(fi_rows).style.format({
-        'Temporal CV PR-AUC': '{:.3f}', 'PR-AUC (T2)': '{:.3f}', 'Base rate': '{:.1%}', 'ROC-AUC (T2)': '{:.3f}',
-        'Capture at 10%': '{:.1%}', 'Lift at 10%': '{:.2f}x'}), hide_index=True, width='stretch')
+    from plotly.subplots import make_subplots
+    metrics = [('PR-AUC', 'pr_auc', base, False), ('ROC-AUC', 'roc_auc', 0.5, False),
+               ('Precision in top 10%', 'precision_top10', base, True), ('Capture in top 10%', 'capture_top10', 0.10, True)]
+    figc = make_subplots(rows=1, cols=4, subplot_titles=[m[0] for m in metrics], horizontal_spacing=0.06)
+    names, colors = ['Random', 'Delivery 1', 'Delivery 2'], [GREY, LIGHT_BLUE, PURPLE]
+    for i, (title, k, rnd, pct) in enumerate(metrics, start=1):
+        vals = [rnd, cur[k], fo['t2'][k]]
+        lo, hi = ci[k]
+        fmt = (lambda v: f'{v:.1%}') if pct else (lambda v: f'{v:.3f}')
+        figc.add_trace(go.Bar(
+            x=names, y=vals, marker=dict(color=colors, line=dict(width=0), cornerradius=4), width=0.62,
+            text=[fmt(v) for v in vals], textposition='outside', textfont=dict(color=LABEL_INK, size=12),
+            customdata=[['-'], ['-'], [f'{fmt(lo)} - {fmt(hi)}']],
+            hovertemplate=f'<b>%{{x}}</b><br>{title}: %{{text}}<br>95% CI: %{{customdata[0]}}<extra></extra>',
+            showlegend=False), row=1, col=i)
+        figc.update_yaxes(range=[0, max(vals) * 1.18], tickformat='.0%' if pct else '.1f', row=1, col=i)
+    figc.update_annotations(font=dict(size=13, color=LABEL_INK))
+    figc = style(figc, 330, legend=False)
+    figc.update_layout(margin=dict(l=10, r=10, t=36, b=10), bargap=0.3)
+    figc.update_xaxes(showgrid=False)
+    st.plotly_chart(figc, width='stretch')
+    st.caption('Grey = random selection of the same size. Hover a Delivery 2 bar for its 95% customer-bootstrap interval. '
+               'Compare on T2: the two CV numbers use different schemes and are not directly comparable.')
 
-    # ---------- experiment log
-    section('Experiment log (Delivery 2)', 'every experiment after Delivery 1, with its result and decision')
+    # ---------- lift of the three frozen Delivery 2 models
+    section('Delivery 2 covers three transitions', 'lift in the top 10% on T2; 1.0x = random selection')
+    lab_names = {'flip_out': 'Flip-Out (spend moves outside OXXO)',
+                 'flip_in_liquidity': 'Flip-In liquidity (starts adding cash) - new',
+                 'flip_in_commercial': 'Flip-In commercial (starts buying at OXXO) - new'}
+    rows = [(lab_names[l], m) for l, m in frozen.items()][::-1]
+    lifts = [m['t2']['lift_top10'] for _, m in rows]
+    lo_l = [m['t2']['ci95_customer_bootstrap']['lift_top10'][0] for _, m in rows]
+    hi_l = [m['t2']['ci95_customer_bootstrap']['lift_top10'][1] for _, m in rows]
+    figl = go.Figure(go.Bar(
+        y=[n for n, _ in rows], x=lifts, orientation='h', width=0.5,
+        marker=dict(color=PURPLE, line=dict(width=0), cornerradius=4),
+        error_x=dict(type='data', symmetric=False, array=[h_ - v for h_, v in zip(hi_l, lifts)],
+                     arrayminus=[v - l_ for v, l_ in zip(lifts, lo_l)], color=LABEL_INK, thickness=1.2, width=5),
+        text=[f'{v:.2f}x' for v in lifts], textposition='inside', insidetextanchor='start',
+        textfont=dict(color=WHITE, size=13),
+        customdata=[[f"{m['t2']['base_rate']:.1%}", f"{m['t2']['precision_top10']:.1%}", f"{m['t2']['capture_top10']:.1%}",
+                     f"{m['t2']['pr_auc']:.3f}"] for _, m in rows],
+        hovertemplate=('<b>%{y}</b><br>Lift at 10%: %{x:.2f}x (whisker = 95% CI)<br>Event rate (random): %{customdata[0]}<br>'
+                       'Precision in top 10%: %{customdata[1]}<br>Capture in top 10%: %{customdata[2]}<br>'
+                       'PR-AUC: %{customdata[3]}<extra></extra>')))
+    figl.add_vline(x=1, line=dict(color=GREY, width=1.5, dash='dot'),
+                   annotation_text='random', annotation_position='top', annotation_font=dict(color=GREY, size=12))
+    figl.update_xaxes(range=[0, max(hi_l) * 1.15], title='Lift in the top 10% (x)', ticksuffix='x')
+    figl.update_yaxes(showgrid=False)
+    st.plotly_chart(style(figl, 260, legend=False), width='stretch')
 
-    def exp_row(e, result, decision):
-        run = e.get('mlflow_run')
-        if isinstance(run, dict):
-            run_txt = run['run_name']
-        else:
-            runs = [m['mlflow_run']['run_name'] for lab in e.get('labels', []) for m in lab['models']
-                    if isinstance(m.get('mlflow_run'), dict)]
-            run_txt = ', '.join(runs) if runs else 'not logged'
-        return {'Date': e['date'], 'Experiment': e['name'], 'What changed': '; '.join(e['what_changed_vs_v1']),
-                'Result': result, 'Decision': decision, 'MLflow run': run_txt}
+    with st.expander('Show the numbers as a table'):
+        comp12 = pd.DataFrame({
+            'Model': ['Random selection', 'Delivery 1 - HistGB (Flip-Out)', 'Delivery 2 - XGBoost (Flip-Out)']
+                     + [f'Delivery 2 - XGBoost ({lab_names[l].split(" (")[0]})' for l in ('flip_in_liquidity', 'flip_in_commercial')],
+            'PR-AUC (T2)': [base, cur['pr_auc'], fo['t2']['pr_auc']] + [frozen[l]['t2']['pr_auc'] for l in ('flip_in_liquidity', 'flip_in_commercial')],
+            'ROC-AUC (T2)': [0.5, cur['roc_auc'], fo['t2']['roc_auc']] + [frozen[l]['t2']['roc_auc'] for l in ('flip_in_liquidity', 'flip_in_commercial')],
+            'Precision at 10%': [base, cur['precision_top10'], fo['t2']['precision_top10']] + [frozen[l]['t2']['precision_top10'] for l in ('flip_in_liquidity', 'flip_in_commercial')],
+            'Capture at 10%': [0.10, cur['capture_top10'], fo['t2']['capture_top10']] + [frozen[l]['t2']['capture_top10'] for l in ('flip_in_liquidity', 'flip_in_commercial')],
+            'Lift at 10%': [1.0, cur['lift_top10'], fo['t2']['lift_top10']] + [frozen[l]['t2']['lift_top10'] for l in ('flip_in_liquidity', 'flip_in_commercial')]})
+        st.dataframe(comp12.style.format({'PR-AUC (T2)': '{:.3f}', 'ROC-AUC (T2)': '{:.3f}', 'Precision at 10%': '{:.1%}',
+                                          'Capture at 10%': '{:.1%}', 'Lift at 10%': '{:.2f}x'}),
+                     hide_index=True, width='stretch')
 
+    # ---------- experiment log as a timeline
+    section('Experiment log (Delivery 2)', 'every experiment after Delivery 1, in order, with its result and decision')
     xgb_s, smote, fin = v2['experiments'][:3]
     smote_c = {c['condition']: c for c in smote['conditions']}
-    log = pd.DataFrame([
-        exp_row(xgb_s, f"CV PR-AUC {xgb_s['cv_pr_auc_t1']['mean']:.3f} vs {card['cv_pr_auc']:.3f} (Delivery 1)",
-                'Rejected: below Delivery 1'),
-        exp_row(smote, f"T2 PR-AUC: none {smote_c['GB (section 5.2 baseline)']['t2']['pr_auc']:.3f}, SMOTE "
-                       f"{smote_c['GB + SMOTE']['t2']['pr_auc']:.3f}, class weights "
-                       f"{smote_c['GB + class_weight=balanced']['t2']['pr_auc']:.3f}",
-                'No rebalancing: SMOTE hurts ranking, class weights add nothing'),
-        exp_row(fin, 'Best CV PR-AUC: liquidity '
-                     f"{max(m['cv_pr_auc_t1']['mean'] for m in fin['labels'][0]['models']):.3f}, commercial "
-                     f"{max(m['cv_pr_auc_t1']['mean'] for m in fin['labels'][1]['models']):.3f}",
-                'Kept: XGBoost best on CV for both labels'),
-        exp_row(tcv, f"Flip-Out temporal CV PR-AUC: XGBoost {fo['temporal_cv_pr_auc']['mean']:.3f}, HistGB "
-                     f"{next(m for m in tcv['labels'][0]['models'] if m['model'] == 'Gradient boosting')['temporal_cv_pr_auc']['mean']:.3f}",
-                'Frozen as final model for all three labels'),
-    ])
-    st.dataframe(log, hide_index=True, width='stretch',
-                 column_config={'What changed': st.column_config.TextColumn(width='large')})
-    st.caption('Source: result tables in the project\'s Databricks volume and MLflow experiments, exported on '
+
+    def runs_of(e):
+        run = e.get('mlflow_run')
+        if isinstance(run, dict):
+            return [run['run_name']]
+        return sorted({m['mlflow_run']['run_name'] for lab in e.get('labels', []) for m in lab['models']
+                       if isinstance(m.get('mlflow_run'), dict)})
+
+    steps = [
+        (xgb_s, 'Flip-Out XGBoost + SMOTE',
+         f"CV PR-AUC {xgb_s['cv_pr_auc_t1']['mean']:.3f}, below Delivery 1 ({card['cv_pr_auc']:.3f})", 'rej', 'Rejected'),
+        (smote, 'SMOTE vs. class weights vs. none',
+         f"T2 PR-AUC: none {smote_c['GB (section 5.2 baseline)']['t2']['pr_auc']:.3f} - SMOTE "
+         f"{smote_c['GB + SMOTE']['t2']['pr_auc']:.3f} - weights {smote_c['GB + class_weight=balanced']['t2']['pr_auc']:.3f}",
+         'neu', 'No rebalancing'),
+        (fin, 'Flip-In models (2 new labels)',
+         f"Best CV PR-AUC: liquidity {max(m['cv_pr_auc_t1']['mean'] for m in fin['labels'][0]['models']):.3f} - "
+         f"commercial {max(m['cv_pr_auc_t1']['mean'] for m in fin['labels'][1]['models']):.3f} (XGBoost)", 'ok', 'Kept'),
+        (tcv, 'Temporal CV + bootstrap CIs',
+         f"Flip-Out temporal CV PR-AUC: XGBoost {fo['temporal_cv_pr_auc']['mean']:.3f} vs HistGB "
+         f"{next(m for m in tcv['labels'][0]['models'] if m['model'] == 'Gradient boosting')['temporal_cv_pr_auc']['mean']:.3f}",
+         'fin', 'Frozen as final'),
+    ]
+    icon = {'rej': '&#10005;', 'neu': '&#61;', 'ok': '&#10003;', 'fin': '&#9733;'}
+    cards = []
+    for n, (e, title, result, cls, decision) in enumerate(steps, start=1):
+        changed = ''.join(f'<li>{h(c)}</li>' for c in e['what_changed_vs_v1'])
+        run = ', '.join(runs_of(e)) or 'not logged'
+        cards.append(
+            f"<div class='xcard'><div class='xtop'><span class='xn'>{n}</span><span class='xd'>{h(e['date'])}</span></div>"
+            f"<div class='xt'>{h(title)}</div><div class='xr'>{h(result)}</div>"
+            f"<div class='xb {cls}'>{icon[cls]} {h(decision)}</div>"
+            f"<details class='xdet'><summary>What changed</summary><ul>{changed}</ul>"
+            f"<div class='xrun'>MLflow: {h(run)}</div></details></div>")
+    st.markdown(f"<div class='xline'>{''.join(cards)}</div>", unsafe_allow_html=True)
+    st.caption("Source: result tables in the project's Databricks volume and MLflow experiments, exported on "
                f"{v2['export']['created']} without rerunning anything.")
 
     st.divider()
