@@ -1,0 +1,1053 @@
+{
+  "export": {
+    "created": "2026-11-29",
+    "source": "Result tables in /Volumes/workspace/default/spin/g3_evidence3/ (stage2, stage3_xgboost, stage4_flipin, stage5_temporal_cv) and MLflow experiments 3432322579821408, 354997066552925 and 1827307154767356, read on 2026-11-29. Nothing was rerun or changed.",
+    "v1_definition": "v1 = the first flip-out models in Evidence_3_Machine_Learning section 5.2 (2026-11-12). v2 = the follow-up experiments below.",
+    "metric_definitions": {
+      "cv_pr_auc_t1": "mean and SD of PR-AUC across CV folds on T1",
+      "capture_top10": "share of all T2 events among the top 10% of scores (recall at the top-10% cut)",
+      "precision_top10": "event rate among the top 10% of scores",
+      "lift_top10": "precision_top10 / base_rate",
+      "base_rate": "T2 event rate among eligible users"
+    }
+  },
+  "v1_reference": {
+    "name": "v1 baseline - Evidence_3_Machine_Learning section 5.2 (flip-out LR + HistGradientBoosting)",
+    "date": "2026-11-12",
+    "notebook": "/Shared/Spin User Segmentation Project/04_Modeling/Evidence_3_Machine_Learning",
+    "cv_scheme": "5-fold StratifiedKFold (shuffle, seed 42) on T1, scoring PR-AUC",
+    "label_definition": "flip_out = 1 if, in BOTH outcome months (T+1, T+2), the non-OXXO share of spend is >= the observation-window non-OXXO share + 10 pp AND there are >= 2 non-OXXO purchases. Eligible: account age >= 90 days, spend > 0 in the 6-month observation window, observation non-OXXO share < 90%, both outcome months present. OXXO spend = oxxo_tx_ratio_m x Tx_amount_sum_m.",
+    "feature_list": [
+      "tx_count",
+      "avg_monthly_spend",
+      "merchant_entropy",
+      "active_months_pct",
+      "oxxo_share",
+      "non_oxxo_share_obs",
+      "oxxo_share_change",
+      "ecommerce_ratio",
+      "decline_rate",
+      "avg_ticket",
+      "account_age_days",
+      "age_years",
+      "creation_flow_mobile"
+    ],
+    "optional_features": [
+      "PC1",
+      "PC2",
+      "PC3",
+      "persona"
+    ],
+    "models": [
+      {
+        "model": "Logistic regression",
+        "features": "Base (13)",
+        "params": "C=10, class_weight=None",
+        "cv_pr_auc_t1": {
+          "mean": 0.5134,
+          "std": 0.0143
+        },
+        "t2": {
+          "pr_auc": 0.557,
+          "roc_auc": 0.6967,
+          "capture_top10": 0.1867,
+          "precision_top10": 0.6661,
+          "lift_top10": 1.8661,
+          "base_rate": 0.357
+        }
+      },
+      {
+        "model": "Gradient boosting",
+        "features": "Base (13)",
+        "params": "class_weight=None, learning_rate=0.1, max_leaf_nodes=15, min_samples_leaf=100",
+        "cv_pr_auc_t1": {
+          "mean": 0.5482,
+          "std": 0.0123
+        },
+        "t2": {
+          "pr_auc": 0.5595,
+          "roc_auc": 0.7031,
+          "capture_top10": 0.185,
+          "precision_top10": 0.6598,
+          "lift_top10": 1.8484,
+          "base_rate": 0.357
+        }
+      }
+    ],
+    "mlflow_run": null,
+    "note": "Section 5.2 logs nothing to MLflow. Features chosen per model by CV: Base for both."
+  },
+  "experiments": [
+    {
+      "name": "Flip-Out XGBoost + SMOTE",
+      "date": "2026-11-13",
+      "notebook": "/Shared/Spin User Segmentation Project/04_Modeling/Flip-Out Propensity - XGBoost",
+      "what_changed_vs_v1": [
+        "Model: XGBoost (XGBClassifier, 400 trees, hist) instead of LR / HistGradientBoosting",
+        "Imbalance: SMOTE oversampling inside an imblearn Pipeline (training folds only)",
+        "Features: the 8 SHAP-ranked features from v1 instead of the 13 Base features",
+        "Tuning: 96-configuration grid; same 5-fold stratified CV on T1 and same T2 test"
+      ],
+      "label_definition": "flip_out = 1 if, in BOTH outcome months (T+1, T+2), the non-OXXO share of spend is >= the observation-window non-OXXO share + 10 pp AND there are >= 2 non-OXXO purchases. Eligible: account age >= 90 days, spend > 0 in the 6-month observation window, observation non-OXXO share < 90%, both outcome months present. OXXO spend = oxxo_tx_ratio_m x Tx_amount_sum_m.",
+      "snapshots": {
+        "T1": "31-Dec-2025 (train; observation Jul-Dec 2025, outcome Jan-Feb 2026)",
+        "T2": "31-May-2026 (out-of-time test; observation Dec 2025-May 2026, outcome Jun-Jul 2026)"
+      },
+      "feature_list": [
+        "tx_count",
+        "non_oxxo_share_obs",
+        "oxxo_share",
+        "oxxo_share_change",
+        "merchant_entropy",
+        "ecommerce_ratio",
+        "age_years",
+        "decline_rate"
+      ],
+      "selected_params": "{'clf__colsample_bytree': 1.0, 'clf__learning_rate': 0.05, 'clf__max_depth': 3, 'clf__min_child_weight': 10, 'clf__reg_lambda': 5, 'clf__subsample': 0.8}",
+      "cv_pr_auc_t1": {
+        "mean": 0.5229,
+        "std": 0.0136,
+        "scheme": "5-fold StratifiedKFold (shuffle, seed 42) on T1"
+      },
+      "t2": {
+        "pr_auc": 0.537,
+        "roc_auc": 0.6819,
+        "capture_top10": 0.1836,
+        "precision_top10": 0.6551,
+        "lift_top10": 1.8351,
+        "base_rate": 0.357
+      },
+      "mlflow_run": {
+        "run_id": "de0bd01660cb49a4b686092dff280903",
+        "run_name": "flipout-xgb-smote-t1",
+        "experiment_id": "3432322579821408",
+        "start_utc": "2026-11-13 17:30"
+      },
+      "comparison_to_v1": "Lower than the v1 gradient boosting on CV (0.5229 vs 0.5482 PR-AUC) and on T2."
+    },
+    {
+      "name": "SMOTE vs class weights vs no rebalancing (gradient boosting, T10)",
+      "date": "2026-11-13",
+      "notebook": "/Shared/Spin User Segmentation Project/04_Modeling/Flip-Out Propensity - XGBoost (section 5)",
+      "what_changed_vs_v1": [
+        "Nothing in the model: the exact v1 winning GB configuration (learning_rate=0.1, max_leaf_nodes=15, min_samples_leaf=100, 300 iterations, early stopping, seed 42)",
+        "Only the imbalance handling varies: none / SMOTE (imblearn, training folds only) / class_weight=balanced, on identical CV folds and the same T2"
+      ],
+      "label_definition": "flip_out = 1 if, in BOTH outcome months (T+1, T+2), the non-OXXO share of spend is >= the observation-window non-OXXO share + 10 pp AND there are >= 2 non-OXXO purchases. Eligible: account age >= 90 days, spend > 0 in the 6-month observation window, observation non-OXXO share < 90%, both outcome months present. OXXO spend = oxxo_tx_ratio_m x Tx_amount_sum_m.",
+      "snapshots": {
+        "T1": "31-Dec-2025 (train; observation Jul-Dec 2025, outcome Jan-Feb 2026)",
+        "T2": "31-May-2026 (out-of-time test; observation Dec 2025-May 2026, outcome Jun-Jul 2026)"
+      },
+      "feature_list": [
+        "tx_count",
+        "avg_monthly_spend",
+        "merchant_entropy",
+        "active_months_pct",
+        "oxxo_share",
+        "non_oxxo_share_obs",
+        "oxxo_share_change",
+        "ecommerce_ratio",
+        "decline_rate",
+        "avg_ticket",
+        "account_age_days",
+        "age_years",
+        "creation_flow_mobile"
+      ],
+      "conditions": [
+        {
+          "condition": "GB (section 5.2 baseline)",
+          "cv_pr_auc_t1": {
+            "mean": 0.5482,
+            "std": 0.0123
+          },
+          "t2": {
+            "pr_auc": 0.5595,
+            "roc_auc": 0.7031,
+            "capture_top10": 0.185,
+            "precision_top10": 0.6598,
+            "lift_top10": 1.8482,
+            "base_rate": 0.357
+          }
+        },
+        {
+          "condition": "GB + SMOTE",
+          "cv_pr_auc_t1": {
+            "mean": null,
+            "std": null
+          },
+          "t2": {
+            "pr_auc": 0.5274,
+            "roc_auc": 0.6779,
+            "capture_top10": 0.1761,
+            "precision_top10": 0.6283,
+            "lift_top10": 1.7599,
+            "base_rate": 0.357
+          }
+        },
+        {
+          "condition": "GB + class_weight=balanced",
+          "cv_pr_auc_t1": {
+            "mean": 0.5464,
+            "std": 0.0115
+          },
+          "t2": {
+            "pr_auc": 0.5578,
+            "roc_auc": 0.7006,
+            "capture_top10": 0.1872,
+            "precision_top10": 0.6677,
+            "lift_top10": 1.8703,
+            "base_rate": 0.357
+          }
+        }
+      ],
+      "mlflow_run": null,
+      "notes": [
+        "T10 logs nothing to MLflow and saved only its T2 table.",
+        "CV for 'none' and 'class_weight=balanced' is taken from stage2/T7_best_configs.csv: same config, same 5 folds (StratifiedKFold shuffle, seed 42), same T1 data.",
+        "CV for 'SMOTE' was only printed in the notebook and not saved; the printed output was cleared when the notebook source was re-imported on 2026-11-29, so it is null here.",
+        "T10 did not save capture/lift/base rate; base rate is the T2 flip-out rate (same population as v1) and lift = precision_top10 / base rate; capture = recall at the top-10% cut."
+      ],
+      "finding": "SMOTE lowers ranking quality on T2 (PR-AUC 0.5274 vs 0.5595) and only moves the 0.5 threshold; class weights barely change ranking (CV 0.5464 vs 0.5482)."
+    },
+    {
+      "name": "Flip-In propensity models (liquidity and commercial)",
+      "date": "2026-11-19",
+      "notebook": "/Shared/Spin User Segmentation Project/04_Modeling/Flip-In Propensity Models",
+      "what_changed_vs_v1": [
+        "New targets: the two flip-in labels instead of flip-out",
+        "Adds XGBoost (the 96-configuration grid, no SMOTE) next to the v1 LR and HistGB grids",
+        "Same snapshots, same 5-fold stratified CV on T1, same Base / Base + Stage 1 feature sets and the same rule for choosing between them"
+      ],
+      "snapshots": {
+        "T1": "31-Dec-2025 (train; observation Jul-Dec 2025, outcome Jan-Feb 2026)",
+        "T2": "31-May-2026 (out-of-time test; observation Dec 2025-May 2026, outcome Jun-Jul 2026)"
+      },
+      "feature_list": [
+        "tx_count",
+        "avg_monthly_spend",
+        "merchant_entropy",
+        "active_months_pct",
+        "oxxo_share",
+        "non_oxxo_share_obs",
+        "oxxo_share_change",
+        "ecommerce_ratio",
+        "decline_rate",
+        "avg_ticket",
+        "account_age_days",
+        "age_years",
+        "creation_flow_mobile"
+      ],
+      "optional_features": [
+        "PC1",
+        "PC2",
+        "PC3",
+        "persona"
+      ],
+      "labels": [
+        {
+          "label": "flip_in_liquidity",
+          "label_definition": "flip_in_liquidity = 1 if target_flip_in_liquidity_30d = 1 on BOTH the T row (event in T+1) and the T+1 row (event in T+2): persistent flip-in (user starts adding cash funding). Eligible: account age >= 90 days, spend > 0 in the observation window, target non-null on both rows (null = OXXO-heavy user, flip-in not applicable).",
+          "models": [
+            {
+              "model": "Logistic regression",
+              "features": "Base",
+              "params": "C=1, class_weight=None",
+              "cv_pr_auc_t1": {
+                "mean": 0.5349,
+                "std": 0.0046
+              },
+              "t2": {
+                "pr_auc": 0.5099,
+                "roc_auc": 0.5767,
+                "capture_top10": 0.1249,
+                "precision_top10": 0.554,
+                "lift_top10": 1.2492,
+                "base_rate": 0.4435
+              },
+              "mlflow_run": {
+                "run_id": "d8a7881ef6764e5e8346f6a8d4852bb8",
+                "run_name": "flipin-liquidity-logistic-t1",
+                "experiment_id": "354997066552925",
+                "start_utc": "2026-11-20 01:56",
+                "earlier_identical_run_ids": [
+                  "72e0bd35333346b8bd6093cc01da491f"
+                ]
+              }
+            },
+            {
+              "model": "Gradient boosting",
+              "features": "Base",
+              "params": "class_weight=balanced, learning_rate=0.05, max_leaf_nodes=15, min_samples_leaf=100",
+              "cv_pr_auc_t1": {
+                "mean": 0.5491,
+                "std": 0.0061
+              },
+              "t2": {
+                "pr_auc": 0.5219,
+                "roc_auc": 0.5873,
+                "capture_top10": 0.1298,
+                "precision_top10": 0.5754,
+                "lift_top10": 1.2973,
+                "base_rate": 0.4435
+              },
+              "mlflow_run": {
+                "run_id": "2dd49d1a47844b2399cd11aa8e443431",
+                "run_name": "flipin-liquidity-gradient-t1",
+                "experiment_id": "354997066552925",
+                "start_utc": "2026-11-20 01:56",
+                "earlier_identical_run_ids": [
+                  "7026239f68a449ee821f34e0b8b788a2"
+                ]
+              }
+            },
+            {
+              "model": "XGBoost",
+              "features": "Base",
+              "params": "colsample_bytree=0.8, learning_rate=0.05, max_depth=3, min_child_weight=10, reg_lambda=5, subsample=0.8",
+              "cv_pr_auc_t1": {
+                "mean": 0.5502,
+                "std": 0.0063
+              },
+              "t2": {
+                "pr_auc": 0.5222,
+                "roc_auc": 0.5874,
+                "capture_top10": 0.1305,
+                "precision_top10": 0.5786,
+                "lift_top10": 1.3046,
+                "base_rate": 0.4435
+              },
+              "mlflow_run": {
+                "run_id": "b74a8fccc96342a8bcb3fb40944e0a86",
+                "run_name": "flipin-liquidity-xgboost-t1",
+                "experiment_id": "354997066552925",
+                "start_utc": "2026-11-20 01:56",
+                "earlier_identical_run_ids": [
+                  "b4a79600278846f395ec59eb89544efb"
+                ]
+              }
+            }
+          ],
+          "best_by_cv": "XGBoost"
+        },
+        {
+          "label": "flip_in_commercial",
+          "label_definition": "flip_in_commercial = 1 if target_flip_in_commercial_30d = 1 on BOTH the T row and the T+1 row: persistent flip-in (user starts transacting at OXXO). Same eligibility as liquidity.",
+          "models": [
+            {
+              "model": "Logistic regression",
+              "features": "Base",
+              "params": "C=1, class_weight=None",
+              "cv_pr_auc_t1": {
+                "mean": 0.672,
+                "std": 0.0168
+              },
+              "t2": {
+                "pr_auc": 0.6861,
+                "roc_auc": 0.8817,
+                "capture_top10": 0.3735,
+                "precision_top10": 0.7871,
+                "lift_top10": 3.7344,
+                "base_rate": 0.2108
+              },
+              "mlflow_run": {
+                "run_id": "a0c66b33665e4419a2e6cfde56a265d1",
+                "run_name": "flipin-commercial-logistic-t1",
+                "experiment_id": "354997066552925",
+                "start_utc": "2026-11-20 02:03",
+                "earlier_identical_run_ids": [
+                  "b88f25829ed6473bb98e84747a77adc3"
+                ]
+              }
+            },
+            {
+              "model": "Gradient boosting",
+              "features": "Base",
+              "params": "class_weight=None, learning_rate=0.1, max_leaf_nodes=15, min_samples_leaf=100",
+              "cv_pr_auc_t1": {
+                "mean": 0.7116,
+                "std": 0.012
+              },
+              "t2": {
+                "pr_auc": 0.7079,
+                "roc_auc": 0.8927,
+                "capture_top10": 0.3766,
+                "precision_top10": 0.7936,
+                "lift_top10": 3.7652,
+                "base_rate": 0.2108
+              },
+              "mlflow_run": {
+                "run_id": "4a549029ec574f4ea071cc4f1ea25e5f",
+                "run_name": "flipin-commercial-gradient-t1",
+                "experiment_id": "354997066552925",
+                "start_utc": "2026-11-20 02:03",
+                "earlier_identical_run_ids": [
+                  "70eeddfad3c2408ba094ae9228fc2518"
+                ]
+              }
+            },
+            {
+              "model": "XGBoost",
+              "features": "Base",
+              "params": "colsample_bytree=1.0, learning_rate=0.05, max_depth=3, min_child_weight=1, reg_lambda=5, subsample=0.8",
+              "cv_pr_auc_t1": {
+                "mean": 0.713,
+                "std": 0.0102
+              },
+              "t2": {
+                "pr_auc": 0.7089,
+                "roc_auc": 0.8932,
+                "capture_top10": 0.3775,
+                "precision_top10": 0.7955,
+                "lift_top10": 3.7742,
+                "base_rate": 0.2108
+              },
+              "mlflow_run": {
+                "run_id": "f471432d3cb14dc6943867581f4f5c90",
+                "run_name": "flipin-commercial-xgboost-t1",
+                "experiment_id": "354997066552925",
+                "start_utc": "2026-11-20 02:04",
+                "earlier_identical_run_ids": [
+                  "79a9acaf3dde4bb0bcc33235aa3ff5e1"
+                ]
+              }
+            }
+          ],
+          "best_by_cv": "XGBoost"
+        }
+      ],
+      "notes": [
+        "Each model/label was logged to MLflow twice (two identical training runs); the latest run is listed and earlier identical runs are under earlier_identical_run_ids.",
+        "Base was chosen over Base + Stage 1 for every model (the gain was within one CV SD)."
+      ]
+    },
+    {
+      "name": "Temporal CV, bootstrap CIs and deployment risks (all three labels)",
+      "date": "2026-11-27",
+      "notebook": "/Shared/Spin User Segmentation Project/05_Evaluation/Propensity Temporal CV, Bootstrap CIs and Deployment Risks",
+      "what_changed_vs_v1": [
+        "CV: 4-fold expanding-window temporal CV on monthly snapshots (validate Dec 2025, Jan, Feb, Mar 2026; each fold trains only on snapshots <= validation month - 2) instead of random 5-fold CV on T1",
+        "Training data: all monthly development snapshots Jun 2025 - Mar 2026 instead of T1 only; final models refit on all of them",
+        "Features: the 13 Base features only (Stage 1 PCA/persona dropped: fitted on all of 2025, they would leak into early folds)",
+        "Grids: v1 LR and HistGB grids; XGBoost reduced to 12 configurations; no SMOTE",
+        "Evaluation: same T2 test, plus 1,000-replicate customer-cluster bootstrap CIs, paired model differences, a frozen F1 threshold and a deployment-risk register"
+      ],
+      "snapshots": {
+        "development": "monthly T = Jun 2025 - Mar 2026",
+        "validation_folds": "Dec 2025, Jan, Feb, Mar 2026",
+        "T2": "31-May-2026 (out-of-time test; observation Dec 2025-May 2026, outcome Jun-Jul 2026)"
+      },
+      "feature_list": [
+        "tx_count",
+        "avg_monthly_spend",
+        "merchant_entropy",
+        "active_months_pct",
+        "oxxo_share",
+        "non_oxxo_share_obs",
+        "oxxo_share_change",
+        "ecommerce_ratio",
+        "decline_rate",
+        "avg_ticket",
+        "account_age_days",
+        "age_years",
+        "creation_flow_mobile"
+      ],
+      "cv_note": "There is no single T1 CV here; cv values are the mean and SD over the 4 temporal folds, which are not directly comparable with the random 5-fold CV on T1 used by the other experiments.",
+      "labels": [
+        {
+          "label": "flip_out",
+          "label_definition": "flip_out = 1 if, in BOTH outcome months (T+1, T+2), the non-OXXO share of spend is >= the observation-window non-OXXO share + 10 pp AND there are >= 2 non-OXXO purchases. Eligible: account age >= 90 days, spend > 0 in the 6-month observation window, observation non-OXXO share < 90%, both outcome months present. OXXO spend = oxxo_tx_ratio_m x Tx_amount_sum_m.",
+          "models": [
+            {
+              "model": "Logistic regression",
+              "params": "C=0.01, class_weight=None",
+              "selected": false,
+              "temporal_cv_pr_auc": {
+                "mean": 0.5339,
+                "std": 0.016
+              },
+              "temporal_cv_roc_auc": {
+                "mean": 0.6987,
+                "std": 0.0099
+              },
+              "temporal_cv_brier": {
+                "mean": 0.2039,
+                "std": 0.0026
+              },
+              "frozen_threshold": 0.2624,
+              "t2": {
+                "pr_auc": 0.5641,
+                "roc_auc": 0.7044,
+                "capture_top10": 0.1885,
+                "precision_top10": 0.6724,
+                "lift_top10": 1.8838,
+                "base_rate": 0.357,
+                "ci95_customer_bootstrap": {
+                  "pr_auc": [
+                    0.5486,
+                    0.5816
+                  ],
+                  "roc_auc": [
+                    0.6945,
+                    0.7133
+                  ],
+                  "capture_top10": [
+                    0.1772,
+                    0.1997
+                  ],
+                  "precision_top10": [
+                    0.6476,
+                    0.6976
+                  ],
+                  "lift_top10": [
+                    1.8117,
+                    1.9559
+                  ]
+                }
+              },
+              "mlflow_run": null,
+              "final_pipeline": "/Volumes/workspace/default/spin/g3_evidence3/stage5_temporal_cv/final_flip_out_lr.joblib"
+            },
+            {
+              "model": "Gradient boosting",
+              "params": "learning_rate=0.05, max_leaf_nodes=15, min_samples_leaf=100, class_weight=None",
+              "selected": false,
+              "temporal_cv_pr_auc": {
+                "mean": 0.563,
+                "std": 0.0081
+              },
+              "temporal_cv_roc_auc": {
+                "mean": 0.7181,
+                "std": 0.005
+              },
+              "temporal_cv_brier": {
+                "mean": 0.1977,
+                "std": 0.0018
+              },
+              "frozen_threshold": 0.2451,
+              "t2": {
+                "pr_auc": 0.5798,
+                "roc_auc": 0.7195,
+                "capture_top10": 0.1911,
+                "precision_top10": 0.6819,
+                "lift_top10": 1.9103,
+                "base_rate": 0.357,
+                "ci95_customer_bootstrap": {
+                  "pr_auc": [
+                    0.5643,
+                    0.5962
+                  ],
+                  "roc_auc": [
+                    0.7101,
+                    0.7281
+                  ],
+                  "capture_top10": [
+                    0.1804,
+                    0.2024
+                  ],
+                  "precision_top10": [
+                    0.6559,
+                    0.7071
+                  ],
+                  "lift_top10": [
+                    1.8369,
+                    1.9823
+                  ]
+                }
+              },
+              "mlflow_run": null,
+              "final_pipeline": "/Volumes/workspace/default/spin/g3_evidence3/stage5_temporal_cv/final_flip_out_gb.joblib"
+            },
+            {
+              "model": "XGBoost",
+              "params": "learning_rate=0.05, max_depth=3, min_child_weight=10",
+              "selected": true,
+              "temporal_cv_pr_auc": {
+                "mean": 0.5651,
+                "std": 0.0084
+              },
+              "temporal_cv_roc_auc": {
+                "mean": 0.7201,
+                "std": 0.0054
+              },
+              "temporal_cv_brier": {
+                "mean": 0.1975,
+                "std": 0.0017
+              },
+              "frozen_threshold": 0.2353,
+              "t2": {
+                "pr_auc": 0.5804,
+                "roc_auc": 0.7198,
+                "capture_top10": 0.1925,
+                "precision_top10": 0.6867,
+                "lift_top10": 1.9236,
+                "base_rate": 0.357,
+                "ci95_customer_bootstrap": {
+                  "pr_auc": [
+                    0.565,
+                    0.5965
+                  ],
+                  "roc_auc": [
+                    0.7106,
+                    0.7285
+                  ],
+                  "capture_top10": [
+                    0.1809,
+                    0.2044
+                  ],
+                  "precision_top10": [
+                    0.6599,
+                    0.7116
+                  ],
+                  "lift_top10": [
+                    1.852,
+                    1.9986
+                  ]
+                }
+              },
+              "mlflow_run": {
+                "run_id": "be5cad9324e343a1aef9c4a2eb8c190f",
+                "run_name": "temporal-cv-flip_out",
+                "experiment_id": "1827307154767356",
+                "start_utc": "2026-11-27 15:52"
+              },
+              "final_pipeline": "/Volumes/workspace/default/spin/g3_evidence3/stage5_temporal_cv/final_flip_out_xgb.joblib"
+            }
+          ]
+        },
+        {
+          "label": "flip_in_liquidity",
+          "label_definition": "flip_in_liquidity = 1 if target_flip_in_liquidity_30d = 1 on BOTH the T row (event in T+1) and the T+1 row (event in T+2): persistent flip-in (user starts adding cash funding). Eligible: account age >= 90 days, spend > 0 in the observation window, target non-null on both rows (null = OXXO-heavy user, flip-in not applicable).",
+          "models": [
+            {
+              "model": "Logistic regression",
+              "params": "C=10, class_weight=None",
+              "selected": false,
+              "temporal_cv_pr_auc": {
+                "mean": 0.532,
+                "std": 0.0055
+              },
+              "temporal_cv_roc_auc": {
+                "mean": 0.5859,
+                "std": 0.0029
+              },
+              "temporal_cv_brier": {
+                "mean": 0.2448,
+                "std": 0.0003
+              },
+              "frozen_threshold": 0.3738,
+              "t2": {
+                "pr_auc": 0.5101,
+                "roc_auc": 0.578,
+                "capture_top10": 0.1262,
+                "precision_top10": 0.5597,
+                "lift_top10": 1.262,
+                "base_rate": 0.4435,
+                "ci95_customer_bootstrap": {
+                  "pr_auc": [
+                    0.503,
+                    0.5184
+                  ],
+                  "roc_auc": [
+                    0.5725,
+                    0.5841
+                  ],
+                  "capture_top10": [
+                    0.1215,
+                    0.1314
+                  ],
+                  "precision_top10": [
+                    0.544,
+                    0.5756
+                  ],
+                  "lift_top10": [
+                    1.2264,
+                    1.2957
+                  ]
+                }
+              },
+              "mlflow_run": null,
+              "final_pipeline": "/Volumes/workspace/default/spin/g3_evidence3/stage5_temporal_cv/final_flip_in_liquidity_lr.joblib"
+            },
+            {
+              "model": "Gradient boosting",
+              "params": "learning_rate=0.1, max_leaf_nodes=31, min_samples_leaf=20, class_weight=None",
+              "selected": false,
+              "temporal_cv_pr_auc": {
+                "mean": 0.562,
+                "std": 0.0045
+              },
+              "temporal_cv_roc_auc": {
+                "mean": 0.6084,
+                "std": 0.0046
+              },
+              "temporal_cv_brier": {
+                "mean": 0.2414,
+                "std": 0.0005
+              },
+              "frozen_threshold": 0.3468,
+              "t2": {
+                "pr_auc": 0.5437,
+                "roc_auc": 0.6031,
+                "capture_top10": 0.1396,
+                "precision_top10": 0.6189,
+                "lift_top10": 1.3954,
+                "base_rate": 0.4435,
+                "ci95_customer_bootstrap": {
+                  "pr_auc": [
+                    0.5361,
+                    0.5522
+                  ],
+                  "roc_auc": [
+                    0.5976,
+                    0.609
+                  ],
+                  "capture_top10": [
+                    0.1343,
+                    0.1447
+                  ],
+                  "precision_top10": [
+                    0.6047,
+                    0.634
+                  ],
+                  "lift_top10": [
+                    1.3622,
+                    1.4272
+                  ]
+                }
+              },
+              "mlflow_run": null,
+              "final_pipeline": "/Volumes/workspace/default/spin/g3_evidence3/stage5_temporal_cv/final_flip_in_liquidity_gb.joblib"
+            },
+            {
+              "model": "XGBoost",
+              "params": "learning_rate=0.05, max_depth=7, min_child_weight=1",
+              "selected": true,
+              "temporal_cv_pr_auc": {
+                "mean": 0.5667,
+                "std": 0.0032
+              },
+              "temporal_cv_roc_auc": {
+                "mean": 0.6124,
+                "std": 0.0036
+              },
+              "temporal_cv_brier": {
+                "mean": 0.2407,
+                "std": 0.0005
+              },
+              "frozen_threshold": 0.3505,
+              "t2": {
+                "pr_auc": 0.5521,
+                "roc_auc": 0.6106,
+                "capture_top10": 0.1432,
+                "precision_top10": 0.6351,
+                "lift_top10": 1.432,
+                "base_rate": 0.4435,
+                "ci95_customer_bootstrap": {
+                  "pr_auc": [
+                    0.5447,
+                    0.5602
+                  ],
+                  "roc_auc": [
+                    0.6052,
+                    0.6166
+                  ],
+                  "capture_top10": [
+                    0.1379,
+                    0.1487
+                  ],
+                  "precision_top10": [
+                    0.6208,
+                    0.65
+                  ],
+                  "lift_top10": [
+                    1.3988,
+                    1.4667
+                  ]
+                }
+              },
+              "mlflow_run": {
+                "run_id": "4cf7f6b28a9b4442ad8979f2ec4c7c60",
+                "run_name": "temporal-cv-flip_in_liquidity",
+                "experiment_id": "1827307154767356",
+                "start_utc": "2026-11-27 15:52"
+              },
+              "final_pipeline": "/Volumes/workspace/default/spin/g3_evidence3/stage5_temporal_cv/final_flip_in_liquidity_xgb.joblib"
+            }
+          ]
+        },
+        {
+          "label": "flip_in_commercial",
+          "label_definition": "flip_in_commercial = 1 if target_flip_in_commercial_30d = 1 on BOTH the T row and the T+1 row: persistent flip-in (user starts transacting at OXXO). Same eligibility as liquidity.",
+          "models": [
+            {
+              "model": "Logistic regression",
+              "params": "C=0.01, class_weight=None",
+              "selected": false,
+              "temporal_cv_pr_auc": {
+                "mean": 0.6853,
+                "std": 0.0107
+              },
+              "temporal_cv_roc_auc": {
+                "mean": 0.8821,
+                "std": 0.0014
+              },
+              "temporal_cv_brier": {
+                "mean": 0.1024,
+                "std": 0.0023
+              },
+              "frozen_threshold": 0.3253,
+              "t2": {
+                "pr_auc": 0.6865,
+                "roc_auc": 0.8814,
+                "capture_top10": 0.3745,
+                "precision_top10": 0.7893,
+                "lift_top10": 3.7447,
+                "base_rate": 0.2108,
+                "ci95_customer_bootstrap": {
+                  "pr_auc": [
+                    0.6754,
+                    0.697
+                  ],
+                  "roc_auc": [
+                    0.8774,
+                    0.8855
+                  ],
+                  "capture_top10": [
+                    0.363,
+                    0.3865
+                  ],
+                  "precision_top10": [
+                    0.7756,
+                    0.8027
+                  ],
+                  "lift_top10": [
+                    3.6674,
+                    3.8268
+                  ]
+                }
+              },
+              "mlflow_run": null,
+              "final_pipeline": "/Volumes/workspace/default/spin/g3_evidence3/stage5_temporal_cv/final_flip_in_commercial_lr.joblib"
+            },
+            {
+              "model": "Gradient boosting",
+              "params": "learning_rate=0.05, max_leaf_nodes=31, min_samples_leaf=20, class_weight=None",
+              "selected": false,
+              "temporal_cv_pr_auc": {
+                "mean": 0.7159,
+                "std": 0.0054
+              },
+              "temporal_cv_roc_auc": {
+                "mean": 0.897,
+                "std": 0.0019
+              },
+              "temporal_cv_brier": {
+                "mean": 0.0975,
+                "std": 0.0025
+              },
+              "frozen_threshold": 0.3664,
+              "t2": {
+                "pr_auc": 0.715,
+                "roc_auc": 0.8955,
+                "capture_top10": 0.3795,
+                "precision_top10": 0.7998,
+                "lift_top10": 3.7947,
+                "base_rate": 0.2108,
+                "ci95_customer_bootstrap": {
+                  "pr_auc": [
+                    0.7054,
+                    0.7249
+                  ],
+                  "roc_auc": [
+                    0.8919,
+                    0.8993
+                  ],
+                  "capture_top10": [
+                    0.3692,
+                    0.3907
+                  ],
+                  "precision_top10": [
+                    0.7865,
+                    0.8119
+                  ],
+                  "lift_top10": [
+                    3.7184,
+                    3.8732
+                  ]
+                }
+              },
+              "mlflow_run": null,
+              "final_pipeline": "/Volumes/workspace/default/spin/g3_evidence3/stage5_temporal_cv/final_flip_in_commercial_gb.joblib"
+            },
+            {
+              "model": "XGBoost",
+              "params": "learning_rate=0.05, max_depth=5, min_child_weight=10",
+              "selected": true,
+              "temporal_cv_pr_auc": {
+                "mean": 0.7163,
+                "std": 0.0053
+              },
+              "temporal_cv_roc_auc": {
+                "mean": 0.8973,
+                "std": 0.002
+              },
+              "temporal_cv_brier": {
+                "mean": 0.0975,
+                "std": 0.0026
+              },
+              "frozen_threshold": 0.3569,
+              "t2": {
+                "pr_auc": 0.7168,
+                "roc_auc": 0.896,
+                "capture_top10": 0.3822,
+                "precision_top10": 0.8055,
+                "lift_top10": 3.8216,
+                "base_rate": 0.2108,
+                "ci95_customer_bootstrap": {
+                  "pr_auc": [
+                    0.7077,
+                    0.7267
+                  ],
+                  "roc_auc": [
+                    0.8925,
+                    0.8998
+                  ],
+                  "capture_top10": [
+                    0.3716,
+                    0.3943
+                  ],
+                  "precision_top10": [
+                    0.7924,
+                    0.8177
+                  ],
+                  "lift_top10": [
+                    3.7452,
+                    3.9052
+                  ]
+                }
+              },
+              "mlflow_run": {
+                "run_id": "67678232f75b4ffa98b4cc8b7a9ca260",
+                "run_name": "temporal-cv-flip_in_commercial",
+                "experiment_id": "1827307154767356",
+                "start_utc": "2026-11-27 15:52"
+              },
+              "final_pipeline": "/Volumes/workspace/default/spin/g3_evidence3/stage5_temporal_cv/final_flip_in_commercial_xgb.joblib"
+            }
+          ]
+        }
+      ],
+      "notes": [
+        "One MLflow run per label, for the selected model only (metrics and artifacts; the fitted pipelines are the joblib files listed under final_pipeline)."
+      ]
+    }
+  ],
+  "recommended_final_model": {
+    "basis": "Cross-validation only; T2 results were not used.",
+    "freeze": "XGBoost on the 13 Base features with the temporal-CV configuration for each label, refit on all development snapshots (Jun 2025 - Mar 2026)",
+    "per_label": [
+      {
+        "label": "flip_out",
+        "model": "XGBoost",
+        "params": "learning_rate=0.05, max_depth=3, min_child_weight=10",
+        "temporal_cv_pr_auc": {
+          "mean": 0.5651,
+          "std": 0.0084
+        },
+        "runner_up": {
+          "model": "Gradient boosting",
+          "temporal_cv_pr_auc": {
+            "mean": 0.563,
+            "std": 0.0081
+          },
+          "gap": 0.0021,
+          "gap_exceeds_one_sd": false
+        },
+        "logistic_regression": {
+          "mean": 0.5339,
+          "std": 0.016
+        },
+        "frozen_threshold": 0.2353,
+        "pipeline": "/Volumes/workspace/default/spin/g3_evidence3/stage5_temporal_cv/final_flip_out_xgb.joblib",
+        "mlflow_run": {
+          "run_id": "be5cad9324e343a1aef9c4a2eb8c190f",
+          "run_name": "temporal-cv-flip_out",
+          "experiment_id": "1827307154767356",
+          "start_utc": "2026-11-27 15:52"
+        }
+      },
+      {
+        "label": "flip_in_liquidity",
+        "model": "XGBoost",
+        "params": "learning_rate=0.05, max_depth=7, min_child_weight=1",
+        "temporal_cv_pr_auc": {
+          "mean": 0.5667,
+          "std": 0.0032
+        },
+        "runner_up": {
+          "model": "Gradient boosting",
+          "temporal_cv_pr_auc": {
+            "mean": 0.562,
+            "std": 0.0045
+          },
+          "gap": 0.0047,
+          "gap_exceeds_one_sd": true
+        },
+        "logistic_regression": {
+          "mean": 0.532,
+          "std": 0.0055
+        },
+        "frozen_threshold": 0.3505,
+        "pipeline": "/Volumes/workspace/default/spin/g3_evidence3/stage5_temporal_cv/final_flip_in_liquidity_xgb.joblib",
+        "mlflow_run": {
+          "run_id": "4cf7f6b28a9b4442ad8979f2ec4c7c60",
+          "run_name": "temporal-cv-flip_in_liquidity",
+          "experiment_id": "1827307154767356",
+          "start_utc": "2026-11-27 15:52"
+        }
+      },
+      {
+        "label": "flip_in_commercial",
+        "model": "XGBoost",
+        "params": "learning_rate=0.05, max_depth=5, min_child_weight=10",
+        "temporal_cv_pr_auc": {
+          "mean": 0.7163,
+          "std": 0.0053
+        },
+        "runner_up": {
+          "model": "Gradient boosting",
+          "temporal_cv_pr_auc": {
+            "mean": 0.7159,
+            "std": 0.0054
+          },
+          "gap": 0.0004,
+          "gap_exceeds_one_sd": false
+        },
+        "logistic_regression": {
+          "mean": 0.6853,
+          "std": 0.0107
+        },
+        "frozen_threshold": 0.3569,
+        "pipeline": "/Volumes/workspace/default/spin/g3_evidence3/stage5_temporal_cv/final_flip_in_commercial_xgb.joblib",
+        "mlflow_run": {
+          "run_id": "67678232f75b4ffa98b4cc8b7a9ca260",
+          "run_name": "temporal-cv-flip_in_commercial",
+          "experiment_id": "1827307154767356",
+          "start_utc": "2026-11-27 15:52"
+        }
+      }
+    ],
+    "why": [
+      "The temporal CV is the only selection scheme that compares all three model families on the same folds and respects time (no future months in training), so it is the CV to select on.",
+      "XGBoost has the best mean temporal-CV PR-AUC for every label. Its lead over HistGradientBoosting is larger than one SD for flip-in liquidity and within one SD for flip-out and flip-in commercial, where the two are equivalent; LR is clearly behind for all three labels.",
+      "Using one model family for all three labels keeps a single training, scoring and monitoring pipeline.",
+      "Not XGBoost + SMOTE: its CV PR-AUC on T1 (0.5229) is below the v1 gradient boosting on the same folds (0.5482), and the T10 experiment shows SMOTE does not improve ranking.",
+      "No class weights: on the same folds, class_weight=balanced did not improve CV PR-AUC (0.5464 vs 0.5482) and it distorts probabilities."
+    ]
+  },
+  "caveats": [
+    "Data: g3_extravarsv2.csv has no month key and is sorted by creation_flow, so the merge attaches the right-table columns (Tx_count_m, Tx_amount_sum_m, Tx_amount_avg_m, Intertx_cv_m, account_level, age_years, creation_flow) to effectively random months within each user. The flip-out label and every observation-window feature that uses them are affected, so all numbers here are conditional on that data issue.",
+    "All results were produced before the 2026-11-29 pipeline changes; those changes were verified to give identical model inputs, so the numbers still describe the current code.",
+    "The notebooks' saved cell outputs were cleared when their source was re-imported on 2026-11-29; the volume tables and MLflow runs used here were not affected."
+  ]
+}
