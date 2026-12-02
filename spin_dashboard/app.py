@@ -29,7 +29,7 @@ st.markdown(f"""
 /* ---------- page width: use the whole screen ---------- */
 [data-testid="stMainBlockContainer"], .block-container {{max-width: 100%; padding: 3.6rem 2.2rem 3rem;}}
 
-/* ---------- viewport-based layout of the Overview tab (two screens) ----------
+/* ---------- viewport-based layout: Overview fills the first window; CLTV charts sized to one window ----------
    --top-fixed = everything above the Overview content that is not the banner:
    page padding (3.6rem) + gap above the banner (1rem) + banner margin (1rem) + tab bar (40px)
    + tab-panel padding (1rem). --toolbar = Streamlit's fixed top bar. */
@@ -53,6 +53,7 @@ st.markdown(f"""
 .st-key-ov_screen1 {{--tile: clamp(72px, 12vh, 130px);      /* closed drop-down; --sp = same space above, between and below */
   --sp: max(14px, calc((100vh - var(--top-fixed) - var(--hdr-h) - var(--tile) - 112px) / 3));
   box-sizing: border-box; min-height: calc(100vh - var(--top-fixed) - var(--hdr-h)); padding: var(--sp) 0;
+  margin-bottom: -3rem;   /* cancels the page's bottom padding: Overview fits the window with no scroll */
   justify-content: flex-start; row-gap: 14px;}}
 .st-key-ov_screen1 > :last-child {{margin-top: auto;}}             /* a card opens into the space above the KPIs */
 .st-key-ov_screen1:has(details[open]) {{padding-bottom: min(var(--sp), 14px);}}
@@ -258,7 +259,7 @@ n_sup = int((links['status'] == 'Supported').sum())
 COLOR = dict(zip(personas['name'], personas['color']))
 ORDER = list(personas['name'])
 
-# ------------------------------------------------------------------ commission assumptions (sliders in Overview)
+# ------------------------------------------------------------------ commission assumptions (sliders in Personas)
 BASE_OXXO, BASE_OUT = round(kpis['c_oxxo'] * 100, 2), round(kpis['c_out'] * 100, 2)   # 0.5% / 1.0%
 c_oxxo = st.session_state.get('c_oxxo_pct', BASE_OXXO) / 100
 c_out = st.session_state.get('c_out_pct', BASE_OUT) / 100
@@ -339,7 +340,7 @@ st.markdown(
     f"<div class='htxt'><div class='title'>Customer Value &amp; Flip-Out Dashboard</div>"
     f"<div class='sub'>{kpis['users']:,} users, monthly data Jan 2025 - Jul 2026. Personas built on 2025 behaviour; "
     f"Flip-Out scores as of 31-May-2026 ({kpis['eligible_users']:,} eligible users). CLTV = avg monthly spend x blended "
-    f"commission ({c_oxxo:.2%} OXXO / {c_out:.2%} outside, adjustable in Overview) x lifespan in months."
+    f"commission ({c_oxxo:.2%} OXXO / {c_out:.2%} outside, adjustable in Personas) x lifespan in months."
     f"</div></div></div>",
     unsafe_allow_html=True)
 
@@ -350,10 +351,9 @@ tab_over, tab_pers, tab_target, tab_model, tab_why, tab_act = st.tabs(
 # ------------------------------------------------------------------ OVERVIEW
 with tab_over:
     TAB_GUIDE = [
-        ('Overview', PURPLE, 'Headline KPIs, how users, revenue and CLTV split across personas, key insights, and '
-                             'commission sliders to test how CLTV changes with the OXXO / non-OXXO commission.'),
-        ('Personas', ORANGE, 'One card per persona (size, CLTV, spend, OXXO share, account age, profile and Flip-Out '
-                             'rate) plus a radar, heatmap or side-by-side view to compare them.'),
+        ('Overview', PURPLE, 'Five headline KPIs for the whole user base and a short guide to every tab.'),
+        ('Personas', ORANGE, 'One card per persona, a radar, heatmap or side-by-side comparison, then users, revenue and '
+                             'CLTV by persona, the commission sliders that recompute CLTV in every tab, and key insights.'),
         ('Target list', LIGHT_BLUE, 'Users ranked by Flip-Out score. Filter by persona and score decile, set the campaign '
                                     'capacity and see the flip-outs captured by the model vs. random selection; '
                                     'download the contact list.'),
@@ -384,65 +384,6 @@ with tab_over:
                 help=f"Commission {c_oxxo:.2%} OXXO / {c_out:.2%} outside; average account age "
                      f"{kpis['account_age_days']:,.0f} days used as lifespan"),
         ])
-
-    # Screen 2 (one window after scrolling): both charts + commission assumptions
-    with st.container(key='ov_screen2'):
-        left, right = st.columns([3, 2], gap='large')
-        with left:
-            section('Users by persona vs. where the value is')
-            rows = {'Users': 'pct_users', 'Revenue 2025': 'pct_revenue', 'Total CLTV': 'pct_total_cltv'}
-            fig = go.Figure()
-            for _, p in personas.iterrows():
-                fig.add_bar(y=list(rows), x=[p[v] for v in rows.values()], name=p['name'], orientation='h',
-                            marker=dict(color=p['color'], line=dict(width=0)),
-                            text=[f"{p[v]:.0%}" if p[v] >= 0.05 else '' for v in rows.values()],
-                            textposition='inside', insidetextanchor='middle',
-                            customdata=[[int(p['users'])]] * 3,
-                            hovertemplate=f"<b>{p['name']}</b><br>%{{y}}: %{{x:.1%}}<br>Users: %{{customdata[0]:,}}<extra></extra>")
-            fig.update_layout(barmode='stack', bargap=0.35, xaxis=dict(tickformat='.0%', range=[0, 1]), yaxis=dict(autorange='reversed'))
-            with st.container(key='ov_chart_l'):
-                st.plotly_chart(style(fig, None), width='stretch', height='stretch')
-        with right:
-            section('CLTV per user by persona', 'MXN')
-            p = personas.sort_values('cltv_per_user')
-            fig = go.Figure(go.Bar(x=p['cltv_per_user'], y=p['name'], orientation='h', marker_color=list(p['color']),
-                                   text=[money(v) for v in p['cltv_per_user']], textposition='outside', cliponaxis=False,
-                                   hovertemplate='<b>%{y}</b><br>CLTV per user: $%{x:,.0f}<extra></extra>'))
-            fig.update_xaxes(range=[0, p['cltv_per_user'].max() * 1.4], tickprefix='$')
-            with st.container(key='ov_chart_r'):
-                st.plotly_chart(style(fig, None, legend=False), width='stretch', height='stretch')
-
-        with st.container(border=True, key='ov_assump'):
-            section('CLTV commission assumptions')
-            st.markdown("<div class='note'>Team assumption; Spin does not publish its rates. "
-                        "The sliders update CLTV and revenue in every tab.</div>", unsafe_allow_html=True)
-            s1, s2 = st.columns(2, gap='large')
-            with s1:
-                st.markdown(f"<div class='brandrow'><span class='chip'>{logo('oxxo.svg', 'OXXO', 30)}</span>"
-                            f"<span class='cap'>Spend at OXXO</span>"
-                            f"<span class='rate'>{c_oxxo * 100:.2f}%</span></div>", unsafe_allow_html=True)
-                st.slider('Commission on OXXO spend', 0.25, 2.0, BASE_OXXO, step=0.05, format='%.2f%%', key='c_oxxo_pct')
-            with s2:
-                chips = ''.join(f"<span class='chip'>{logo(f, alt, ht)}</span>" for f, alt, ht in
-                                [('walmart.svg', 'Walmart', 22), ('heb.png', 'H-E-B', 28), ('soriana.svg', 'Soriana', 26)])
-                st.markdown(f"<div class='brandrow'>{chips}<span class='cap'>Spend outside OXXO</span>"
-                            f"<span class='rate'>{c_out * 100:.2f}%</span></div>", unsafe_allow_html=True)
-                st.slider('Commission on spend outside OXXO', 0.25, 2.0, BASE_OUT, step=0.05, format='%.2f%%', key='c_out_pct')
-
-    pw = personas.set_index('name')
-    top = pw['pct_revenue'].idxmax()
-    oxxo = pw['oxxo_spend_share'].idxmax()
-    pool = by_persona.sort_values('pct_in_top10', ascending=False).iloc[0]
-    section('Key insights')
-    st.markdown(
-        f"- **{top}** is {pw.loc[top, 'pct_users']:.0%} of users but **{pw.loc[top, 'pct_revenue']:.0%} of 2025 revenue**; "
-        f"its CLTV ({money(pw.loc[top, 'cltv_per_user'])}) is {pw.loc[top, 'cltv_per_user'] / cltv_user:.1f}x the average. Retaining it is priority #1.\n"
-        f"- **{oxxo}** spends **{pw.loc[oxxo, 'oxxo_spend_share']:.0%} at OXXO**, where Spin earns {c_oxxo:.2%} vs. "
-        f"{c_out:.2%} outside: each peso moved outside OXXO earns {c_out / c_oxxo:.1f}x the commission.\n"
-        f"- **{pool['persona']}** concentrates the model's targets: {pool['pct_in_top10']:.0%} of its eligible users are in "
-        f"the top 10% of Flip-Out scores (flip-out rate {pool['flipout_rate']:.0%}).\n"
-        f"- Account age is similar across personas (~{kpis['account_age_days'] / DAYS_PER_MONTH:.0f} months), so CLTV differences "
-        f"come from **spend level and OXXO share**, not tenure.")
 
 # ------------------------------------------------------------------ PERSONAS
 ICON = {   # 24x24 line icons, drawn with the text color
@@ -562,6 +503,66 @@ with tab_pers:
         table = table.apply(lambda col: [METRICS[k][1](v) for k, v in zip(table.index, col)])
         table.index = [METRICS[k][0] for k in METRICS]
         st.dataframe(table, width='stretch')
+
+    # ---------- CLTV: users / revenue / CLTV by persona, commission sliders and key insights (moved from Overview)
+    with st.container(key='ov_screen2'):
+        left, right = st.columns([3, 2], gap='large')
+        with left:
+            section('Users by persona vs. where the value is')
+            rows = {'Users': 'pct_users', 'Revenue 2025': 'pct_revenue', 'Total CLTV': 'pct_total_cltv'}
+            fig = go.Figure()
+            for _, p in personas.iterrows():
+                fig.add_bar(y=list(rows), x=[p[v] for v in rows.values()], name=p['name'], orientation='h',
+                            marker=dict(color=p['color'], line=dict(width=0)),
+                            text=[f"{p[v]:.0%}" if p[v] >= 0.05 else '' for v in rows.values()],
+                            textposition='inside', insidetextanchor='middle',
+                            customdata=[[int(p['users'])]] * 3,
+                            hovertemplate=f"<b>{p['name']}</b><br>%{{y}}: %{{x:.1%}}<br>Users: %{{customdata[0]:,}}<extra></extra>")
+            fig.update_layout(barmode='stack', bargap=0.35, xaxis=dict(tickformat='.0%', range=[0, 1]), yaxis=dict(autorange='reversed'))
+            with st.container(key='ov_chart_l'):
+                st.plotly_chart(style(fig, None), width='stretch', height='stretch')
+        with right:
+            section('CLTV per user by persona', 'MXN')
+            p = personas.sort_values('cltv_per_user')
+            fig = go.Figure(go.Bar(x=p['cltv_per_user'], y=p['name'], orientation='h', marker_color=list(p['color']),
+                                   text=[money(v) for v in p['cltv_per_user']], textposition='outside', cliponaxis=False,
+                                   hovertemplate='<b>%{y}</b><br>CLTV per user: $%{x:,.0f}<extra></extra>'))
+            fig.update_xaxes(range=[0, p['cltv_per_user'].max() * 1.4], tickprefix='$')
+            with st.container(key='ov_chart_r'):
+                st.plotly_chart(style(fig, None, legend=False), width='stretch', height='stretch')
+
+        with st.container(border=True, key='ov_assump'):
+            section('CLTV commission assumptions')
+            st.markdown("<div class='note'>Team assumption; Spin does not publish its rates. "
+                        "The sliders update CLTV and revenue in every tab.</div>", unsafe_allow_html=True)
+            s1, s2 = st.columns(2, gap='large')
+            with s1:
+                st.markdown(f"<div class='brandrow'><span class='chip'>{logo('oxxo.svg', 'OXXO', 30)}</span>"
+                            f"<span class='cap'>Spend at OXXO</span>"
+                            f"<span class='rate'>{c_oxxo * 100:.2f}%</span></div>", unsafe_allow_html=True)
+                st.slider('Commission on OXXO spend', 0.25, 2.0, BASE_OXXO, step=0.05, format='%.2f%%', key='c_oxxo_pct')
+            with s2:
+                chips = ''.join(f"<span class='chip'>{logo(f, alt, ht)}</span>" for f, alt, ht in
+                                [('walmart.svg', 'Walmart', 22), ('heb.png', 'H-E-B', 28), ('soriana.svg', 'Soriana', 26)])
+                st.markdown(f"<div class='brandrow'>{chips}<span class='cap'>Spend outside OXXO</span>"
+                            f"<span class='rate'>{c_out * 100:.2f}%</span></div>", unsafe_allow_html=True)
+                st.slider('Commission on spend outside OXXO', 0.25, 2.0, BASE_OUT, step=0.05, format='%.2f%%', key='c_out_pct')
+
+    pw = personas.set_index('name')
+    top = pw['pct_revenue'].idxmax()
+    oxxo = pw['oxxo_spend_share'].idxmax()
+    pool = by_persona.sort_values('pct_in_top10', ascending=False).iloc[0]
+    section('Key insights')
+    st.markdown(
+        f"- **{top}** is {pw.loc[top, 'pct_users']:.0%} of users but **{pw.loc[top, 'pct_revenue']:.0%} of 2025 revenue**; "
+        f"its CLTV ({money(pw.loc[top, 'cltv_per_user'])}) is {pw.loc[top, 'cltv_per_user'] / cltv_user:.1f}x the average. Retaining it is priority #1.\n"
+        f"- **{oxxo}** spends **{pw.loc[oxxo, 'oxxo_spend_share']:.0%} at OXXO**, where Spin earns {c_oxxo:.2%} vs. "
+        f"{c_out:.2%} outside: each peso moved outside OXXO earns {c_out / c_oxxo:.1f}x the commission.\n"
+        f"- **{pool['persona']}** concentrates the model's targets: {pool['pct_in_top10']:.0%} of its eligible users are in "
+        f"the top 10% of Flip-Out scores (flip-out rate {pool['flipout_rate']:.0%}).\n"
+        f"- Account age is similar across personas (~{kpis['account_age_days'] / DAYS_PER_MONTH:.0f} months), so CLTV differences "
+        f"come from **spend level and OXXO share**, not tenure.")
+
 
 # ------------------------------------------------------------------ WHY IT HAPPENS (systemic view)
 # Arrows, signs and "supported / hypothesis" come from data/system_links.csv (notebook section 5); only the drawing is here.
@@ -872,7 +873,7 @@ with tab_target:
         st.caption('Scores as of 31-May-2026. "Flipped out" is the real outcome in Jun-Jul 2026 (out-of-time backtest), '
                    'used to compare the model with a random selection of the same size. Deciles are computed on all '
                    f"{len(targets):,} eligible users; capacity is applied to the filtered users. "
-                   f"CLTV uses the commission set in Overview ({c_oxxo:.2%} OXXO / {c_out:.2%} outside).")
+                   f"CLTV uses the commission set in Personas ({c_oxxo:.2%} OXXO / {c_out:.2%} outside).")
 
 # ------------------------------------------------------------------ MODEL
 with tab_model:
@@ -1248,7 +1249,7 @@ with tab_act:
     ranked = act[~act['kind'].isin(['enabler', 'none'])]
     section('What to do first', 'prioritized actions')
     st.markdown("<div class='note'>Expected impact = extra commission per year (MXN) for the 50,000 users of the dataset, at the commissions "
-                "set in Overview. Users and spend are data (Feb to Jul 2026); <b>the size of each effect and the effort are our assumptions</b>, "
+                "set in Personas. Users and spend are data (Feb to Jul 2026); <b>the size of each effect and the effort are our assumptions</b>, "
                 "because nobody has run these actions yet.</div>" + act_table(), unsafe_allow_html=True)
     st.markdown(
         f"- **Keep it cheap.** The first action is worth about {money(top['year_base'] / top['users'], 2)} per target user per year"
