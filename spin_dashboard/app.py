@@ -614,7 +614,8 @@ with tab_target:
             'actual_flip_out': st.column_config.CheckboxColumn('Flipped out (backtest)')})
         st.download_button('Download contact list (CSV)', contact.to_csv(index=False).encode('utf-8'),
                            file_name=f'spin_flipout_targets_top{cap}pct.csv', mime='text/csv')
-        st.caption('Scores as of 31-May-2026. "Flipped out" is the real outcome in Jun-Jul 2026 (out-of-time backtest), '
+        st.caption('Scores from the frozen Delivery 2 XGBoost, as of 31-May-2026. '
+                   '"Flipped out" is the real outcome in Jun-Jul 2026 (out-of-time backtest), '
                    'used to compare the model with a random selection of the same size. Deciles are computed on all '
                    f"{len(targets):,} eligible users; capacity is applied to the filtered users. "
                    f"CLTV uses the commission set in Overview ({c_oxxo:.2%} OXXO / {c_out:.2%} outside).")
@@ -774,7 +775,8 @@ with tab_model:
                f"{v2['export']['created']} without rerunning anything.")
 
     st.divider()
-    section(f"Delivery 1 model: {card['name']}", 'still drives the scores in the Target list')
+    section(f"Delivery 1 model: {card['name']}",
+            'previous model, kept for reference; the Target list now uses the frozen Delivery 2 XGBoost')
     st.markdown(f"<div class='note'>{h(card['target'])}</div>", unsafe_allow_html=True)
     kpi_row([
         kpi('PR-AUC (test)', f"{cur['pr_auc']:.3f}", f"{cur['pr_auc'] - card['base_rate']:+.3f} vs random ({card['base_rate']:.3f})",
@@ -794,7 +796,7 @@ with tab_model:
 
     left, right = st.columns([3, 2], gap='large')
     with left:
-        section('Top drivers', 'mean |SHAP| of the gradient boosting model')
+        section('Top drivers', 'mean |SHAP| of the frozen Delivery 2 XGBoost')
         d = drivers.sort_values('mean_abs_shap').tail(8)
         fig = go.Figure(go.Bar(x=d['mean_abs_shap'], y=d['driver'], orientation='h', marker_color=PURPLE,
                                customdata=d['direction'],
@@ -810,7 +812,7 @@ with tab_model:
         st.success('**Takeaway:** flip-outs come from users who buy rarely and still lean on OXXO. Low-frequency, '
                    'OXXO-heavy users are the best campaign targets; frequent, diversified users have little room to flip.')
 
-    section('Performance by persona', 'global top-10% threshold')
+    section('Performance by persona', 'frozen Delivery 2 XGBoost, global top-10% threshold')
     bp = by_persona.drop(columns='persona_id').rename(columns={
         'persona': 'Persona', 'eligible_users': 'Eligible users', 'flipout_rate': 'Flip-Out rate', 'avg_score': 'Avg score',
         'pct_in_top10': '% in top 10%', 'capture_top10': 'Capture at 10%', 'pr_auc': 'PR-AUC'})
