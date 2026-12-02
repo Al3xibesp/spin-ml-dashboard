@@ -1111,7 +1111,8 @@ with tab_model:
         if view == 'Users':
             section(f'{int(elig.sum()):,} eligible users, by persona', 'users scored on 31-May-2026')
         else:
-            section(f'{len(top10):,} users in the top 10%, by persona', 'solid = flipped out (captured), striped = did not')
+            section(f'{int(flipped.sum()):,} flip-outs among eligible users, by persona',
+                    'solid = captured, striped = not')
         view = st.segmented_control('Eligible users view', ['Users', PCT], default='Users',
                                     key='elig_view2', label_visibility='collapsed') or 'Users'
         eo = elig.index[::-1]
@@ -1125,32 +1126,35 @@ with tab_model:
             figb.update_xaxes(range=[0, elig.max() * 1.35], tickformat=',')
             figb = style(figb, 372, legend=False)
         else:
-            in_top = top10['persona'].value_counts().reindex(ORDER, fill_value=0)[eo]   # users in the top 10% per persona
-            hit = (caught[eo] / in_top).fillna(0)                    # captured flip-outs / users in the top 10%
+            hit = (caught / flipped)[eo].fillna(0)          # captured in the top 10% / all flip-outs of the persona
             base_c = [COLOR[n] for n in eo]
             stripe = ['rgba(255,255,255,0.8)' if ink(c) == WHITE else 'rgba(31,30,36,0.55)' for c in base_c]
-            dark = LABEL_INK != '#000000'
+            box = 'rgba(20,18,26,0.85)' if LABEL_INK != '#000000' else 'rgba(255,255,255,0.9)'
             figb = go.Figure()
             figb.add_bar(
-                x=hit.values, y=eo, orientation='h', width=0.6, name='Flipped out (captured)',
+                x=hit.values, y=eo, orientation='h', width=0.6, name='Captured in the top 10%',
                 marker=dict(color=base_c, line=dict(width=0)),
-                text=[f'{v:.1%} captured' if v >= 0.45 else f'{v:.1%}' for v in hit.values], textposition='inside',
-                insidetextanchor='middle', textfont=dict(color=[ink(c) for c in base_c], size=13),
-                customdata=np.column_stack([caught[eo].values, in_top.values]),
-                hovertemplate=('<b>%{y}</b><br>Flipped out (captured): %{x:.1%}<br>%{customdata[0]:,} of %{customdata[1]:,} '
-                               'users in the top 10%<extra></extra>'))
+                customdata=np.column_stack([caught[eo].values, flipped[eo].values]),
+                hovertemplate=('<b>%{y}</b><br>Captured in the top 10%: %{x:.1%}<br>%{customdata[0]:,} of %{customdata[1]:,} '
+                               'flip-outs<extra></extra>'))
             figb.add_bar(
-                x=(1 - hit).values, y=eo, orientation='h', width=0.6, name='Did not flip out',
+                x=(1 - hit).values, y=eo, orientation='h', width=0.6, name='Not captured',
                 marker=dict(color=base_c, line=dict(width=0),
                             pattern=dict(shape='/', bgcolor=base_c, fgcolor=stripe, size=7, solidity=0.35)),
-                customdata=np.column_stack([(in_top - caught[eo]).values, in_top.values]),
-                hovertemplate=('<b>%{y}</b><br>Did not flip out: %{x:.1%}<br>%{customdata[0]:,} of %{customdata[1]:,} '
-                               'users in the top 10%<extra></extra>'))
-            for n in eo:                                    # % of the striped part, on a small box so it reads over the stripes
-                if 1 - hit[n] > 0:
-                    figb.add_annotation(x=(1 + hit[n]) / 2, y=n, showarrow=False, text=f'<b>{1 - hit[n]:.1%}</b>',
-                                        font=dict(color=LABEL_INK, size=13), borderpad=3,
-                                        bgcolor='rgba(20,18,26,0.85)' if dark else 'rgba(255,255,255,0.9)')
+                customdata=np.column_stack([(flipped - caught)[eo].values, flipped[eo].values]),
+                hovertemplate=('<b>%{y}</b><br>Not captured: %{x:.1%}<br>%{customdata[0]:,} of %{customdata[1]:,} '
+                               'flip-outs<extra></extra>'))
+            for n in eo:
+                inside = hit[n] >= 0.16                      # room for the label inside the solid part?
+                figb.add_annotation(                          # captured %: bigger and bold
+                    x=hit[n] / 2 if inside else hit[n], y=n, xanchor='center' if inside else 'left', xshift=0 if inside else 5,
+                    showarrow=False, text=f'<b>{hit[n]:.1%}</b>', borderpad=3,
+                    font=dict(color=ink(COLOR[n]) if inside else LABEL_INK, size=17),
+                    bgcolor='rgba(0,0,0,0)' if inside else box)
+                if 1 - hit[n] > 0:                            # not captured %: smaller, regular weight, on a box over the stripes
+                    figb.add_annotation(x=(1 + hit[n]) / 2 + (0 if inside else 0.06), y=n, showarrow=False,
+                                        text=f'{1 - hit[n]:.1%}', font=dict(color=LABEL_INK, size=12), borderpad=2,
+                                        bgcolor=box, opacity=0.95)
             figb.update_layout(barmode='stack', uniformtext=dict(minsize=11, mode='hide'))
             figb.update_xaxes(range=[0, 1], tickformat='.0%')
             figb = style(figb, 372, legend=False)
@@ -1159,8 +1163,8 @@ with tab_model:
     big = (caught / caught.sum() - elig / elig.sum()).idxmax()
     st.caption(f"{big} is {elig[big] / elig.sum():.1%} of the eligible users but {caught[big] / caught.sum():.1%} of the flip-outs "
                f"captured in the top 10% (its flip-out rate is {rate[big]:.0%}). Same top 10% as the Target list. "
-               "In the 100% view each bar is one persona's users in the top 10%: the solid part flipped out (captured), "
-               "the striped part did not.")
+               "In the 100% view each bar is all the flip-outs of one persona: the solid part was captured in the top 10%, "
+               "the striped part was not.")
 
 
 # ------------------------------------------------------------------ ACT (prioritized actions + pilot)
