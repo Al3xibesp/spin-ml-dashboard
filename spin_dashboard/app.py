@@ -1076,37 +1076,77 @@ with tab_model:
     top10 = targets.sort_values('rank').head(int(np.ceil(0.10 * len(targets))))   # same top 10% as the Target list
     caught = top10[top10['actual_flip_out'] == 1]['persona'].value_counts().reindex(ORDER, fill_value=0)
     elig = targets['persona'].value_counts().reindex(ORDER, fill_value=0)
-    rate = targets.groupby('persona')['actual_flip_out'].mean().reindex(ORDER)
+    flipped = targets.groupby('persona')['actual_flip_out'].sum().reindex(ORDER, fill_value=0)
+    rate = flipped / elig
+
+    def rgb(c):
+        return tuple(int(c.lstrip('#')[i:i + 2], 16) for i in (0, 2, 4))
+
+    def lighter(c, k=0.45):                         # mix the persona color with white
+        return '#%02X%02X%02X' % tuple(round(v + (255 - v) * k) for v in rgb(c))
+
+    def ink(c):                                     # dark text on light fills, white on dark fills
+        r, g, b = rgb(c)
+        return '#1F1E24' if 0.299 * r + 0.587 * g + 0.114 * b > 150 else WHITE
+
     pl, pr = st.columns(2, gap='large')
     with pl:
         section(f'{int(caught.sum()):,} flip-outs captured in the top 10%, by persona', 'share of the captured flip-outs')
+        share = caught / caught.sum()
         figd = go.Figure(go.Pie(
-            labels=ORDER, values=caught.values, hole=0.58, sort=False, direction='clockwise',
+            labels=ORDER, values=caught.values, hole=0.56, sort=False, direction='clockwise',
             marker=dict(colors=[COLOR[n] for n in ORDER], line=dict(color='rgba(0,0,0,0)', width=0)),
-            texttemplate='%{percent:.1%}', textposition='outside', textfont=dict(color=LABEL_INK, size=13),
+            text=[f'{v:.1%}' if v >= 0.03 else '' for v in share.values], texttemplate='%{text}',   # tiny slices: hover only
+            textposition='inside', insidetextorientation='horizontal',
+            insidetextfont=dict(color=[ink(COLOR[n]) for n in ORDER], size=14),
             customdata=elig.values, hovertemplate='<b>%{label}</b><br>%{value:,} captured flip-outs (%{percent:.1%})'
                                                   '<br>%{customdata:,} eligible users<extra></extra>'))
-        figd.add_annotation(text=f"<b>{int(caught.sum()):,}</b><br>flip-outs", showarrow=False,
-                            font=dict(size=17, color=LABEL_INK))
-        figd = style(figd, 380)
+        figd.add_annotation(text=f"<b>{int(caught.sum()):,}</b>", showarrow=False, y=0.53, yref='paper',
+                            font=dict(size=34, color=LABEL_INK))
+        figd.add_annotation(text='flip-outs', showarrow=False, y=0.43, yref='paper', font=dict(size=16, color=LABEL_INK))
+        figd = style(figd, 420)
         figd.update_layout(legend=dict(orientation='h', yanchor='top', y=-0.04, x=0.5, xanchor='center'),
-                           margin=dict(l=10, r=10, t=30, b=10))
+                           margin=dict(l=10, r=10, t=10, b=10), uniformtext=dict(minsize=11, mode='hide'))
         st.plotly_chart(figd, width='stretch')
     with pr:
-        section(f'{int(elig.sum()):,} eligible users, by persona', 'users scored on 31-May-2026')
-        eo = elig[::-1]
-        figb = go.Figure(go.Bar(
-            x=eo.values, y=eo.index, orientation='h', width=0.6,
-            marker=dict(color=[COLOR[n] for n in eo.index], line=dict(width=0), cornerradius=4),
-            text=[f'{v:,} ({v / elig.sum():.1%})' for v in eo.values], textposition='outside', cliponaxis=False,
-            textfont=dict(color=LABEL_INK, size=13), customdata=rate.reindex(eo.index).values,
-            hovertemplate='<b>%{y}</b><br>%{x:,} eligible users<br>Flip-Out rate %{customdata:.1%}<extra></extra>'))
-        figb.update_xaxes(range=[0, elig.max() * 1.35], tickformat=',')
+        view = st.session_state.get('elig_view') or 'Users'
+        section(f'{int(elig.sum()):,} eligible users, by persona',
+                'users scored on 31-May-2026' if view == 'Users' else 'lighter part = flipped out in Jun-Jul 2026')
+        view = st.segmented_control('Eligible users view', ['Users', 'Flipped out (100%)'], default='Users',
+                                    key='elig_view', label_visibility='collapsed') or 'Users'
+        eo = elig.index[::-1]
+        if view == 'Users':
+            figb = go.Figure(go.Bar(
+                x=elig[eo].values, y=eo, orientation='h', width=0.6,
+                marker=dict(color=[COLOR[n] for n in eo], line=dict(width=0), cornerradius=4),
+                text=[f'{v:,} ({v / elig.sum():.1%})' for v in elig[eo].values], textposition='outside', cliponaxis=False,
+                textfont=dict(color=LABEL_INK, size=13), customdata=rate[eo].values,
+                hovertemplate='<b>%{y}</b><br>%{x:,} eligible users<br>Flip-Out rate %{customdata:.1%}<extra></extra>'))
+            figb.update_xaxes(range=[0, elig.max() * 1.35], tickformat=',')
+            figb = style(figb, 372, legend=False)
+        else:
+            figb = go.Figure()
+            for part, share, colr in (('Flipped out', rate[eo], [lighter(COLOR[n]) for n in eo]),
+                                      ('Did not flip out', 1 - rate[eo], [COLOR[n] for n in eo])):
+                n_users = (flipped if part == 'Flipped out' else elig - flipped)[eo]
+                figb.add_bar(
+                    x=share.values, y=eo, orientation='h', width=0.6, name=part,
+                    marker=dict(color=colr, line=dict(width=0)),
+                    text=[f'{v:.1%}' for v in share.values], textposition='inside',
+                    insidetextanchor='middle', textfont=dict(color=[ink(c) for c in colr], size=13),
+                    customdata=np.column_stack([n_users.values, elig[eo].values]),
+                    hovertemplate=(f'<b>%{{y}}</b><br>{part}: %{{x:.1%}}<br>%{{customdata[0]:,}} of %{{customdata[1]:,}} '
+                                   'eligible users<extra></extra>'))
+            figb.update_layout(barmode='stack', uniformtext=dict(minsize=11, mode='hide'))
+            figb.update_xaxes(range=[0, 1], tickformat='.0%')
+            figb = style(figb, 372, legend=False)
         figb.update_yaxes(showgrid=False, tickfont=dict(color=LABEL_INK))
-        st.plotly_chart(style(figb, 380, legend=False), width='stretch')
+        st.plotly_chart(figb, width='stretch')
     big = (caught / caught.sum() - elig / elig.sum()).idxmax()
     st.caption(f"{big} is {elig[big] / elig.sum():.1%} of the eligible users but {caught[big] / caught.sum():.1%} of the flip-outs "
-               f"captured in the top 10% (its flip-out rate is {rate[big]:.0%}). Same top 10% as the Target list.")
+               f"captured in the top 10% (its flip-out rate is {rate[big]:.0%}). Same top 10% as the Target list. "
+               "In the 100% view each bar is one persona: the lighter part is the share of its eligible users that flipped out "
+               "in Jun-Jul 2026, the darker part those who did not.")
 
     section('Logistic regression vs. gradient boosting', 'same T2 test; gradient boosting scores the Target list')
     comp = pd.DataFrame({
