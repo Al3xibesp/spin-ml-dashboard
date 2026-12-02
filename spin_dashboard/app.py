@@ -1082,9 +1082,6 @@ with tab_model:
     def rgb(c):
         return tuple(int(c.lstrip('#')[i:i + 2], 16) for i in (0, 2, 4))
 
-    def lighter(c, k=0.45):                         # mix the persona color with white
-        return '#%02X%02X%02X' % tuple(round(v + (255 - v) * k) for v in rgb(c))
-
     def ink(c):                                     # dark text on light fills, white on dark fills
         r, g, b = rgb(c)
         return '#1F1E24' if 0.299 * r + 0.587 * g + 0.114 * b > 150 else WHITE
@@ -1109,11 +1106,12 @@ with tab_model:
                            margin=dict(l=10, r=10, t=10, b=10), uniformtext=dict(minsize=11, mode='hide'))
         st.plotly_chart(figd, width='stretch')
     with pr:
-        view = st.session_state.get('elig_view') or 'Users'
+        PCT = 'Captured flip-outs (100%)'
+        view = st.session_state.get('elig_view2') or 'Users'
         section(f'{int(elig.sum()):,} eligible users, by persona',
-                'users scored on 31-May-2026' if view == 'Users' else 'lighter part = flipped out in Jun-Jul 2026')
-        view = st.segmented_control('Eligible users view', ['Users', 'Flipped out (100%)'], default='Users',
-                                    key='elig_view', label_visibility='collapsed') or 'Users'
+                'users scored on 31-May-2026' if view == 'Users' else 'striped = flip-outs captured in the top 10%')
+        view = st.segmented_control('Eligible users view', ['Users', PCT], default='Users',
+                                    key='elig_view2', label_visibility='collapsed') or 'Users'
         eo = elig.index[::-1]
         if view == 'Users':
             figb = go.Figure(go.Bar(
@@ -1125,19 +1123,28 @@ with tab_model:
             figb.update_xaxes(range=[0, elig.max() * 1.35], tickformat=',')
             figb = style(figb, 372, legend=False)
         else:
+            cap_share = (caught / elig)[eo]               # flip-outs captured in the top 10% / eligible users of the persona
+            base_c = [COLOR[n] for n in eo]
+            stripe = ['rgba(255,255,255,0.8)' if ink(c) == WHITE else 'rgba(31,30,36,0.55)' for c in base_c]
             figb = go.Figure()
-            for part, share, colr in (('Flipped out', rate[eo], [lighter(COLOR[n]) for n in eo]),
-                                      ('Did not flip out', 1 - rate[eo], [COLOR[n] for n in eo])):
-                n_users = (flipped if part == 'Flipped out' else elig - flipped)[eo]
-                figb.add_bar(
-                    x=share.values, y=eo, orientation='h', width=0.6, name=part,
-                    marker=dict(color=colr, line=dict(width=0)),
-                    text=[f'{v:.1%}' for v in share.values], textposition='inside',
-                    insidetextanchor='middle', textfont=dict(color=[ink(c) for c in colr], size=13),
-                    customdata=np.column_stack([n_users.values, elig[eo].values]),
-                    hovertemplate=(f'<b>%{{y}}</b><br>{part}: %{{x:.1%}}<br>%{{customdata[0]:,}} of %{{customdata[1]:,}} '
-                                   'eligible users<extra></extra>'))
-            figb.update_layout(barmode='stack', uniformtext=dict(minsize=11, mode='hide'))
+            figb.add_bar(
+                x=cap_share.values, y=eo, orientation='h', width=0.6, name='Captured flip-outs',
+                marker=dict(color=base_c, line=dict(width=0),
+                            pattern=dict(shape='/', bgcolor=base_c, fgcolor=stripe, size=7, solidity=0.35)),
+                customdata=np.column_stack([caught[eo].values, elig[eo].values, flipped[eo].values]),
+                hovertemplate=('<b>%{y}</b><br>Captured in the top 10%: %{x:.1%} of eligible users<br>'
+                               '%{customdata[0]:,} of %{customdata[1]:,} users (%{customdata[2]:,} flipped out in total)'
+                               '<extra></extra>'))
+            figb.add_bar(
+                x=(1 - cap_share).values, y=eo, orientation='h', width=0.6, name='Rest of eligible users',
+                marker=dict(color=base_c, line=dict(width=0)),
+                customdata=np.column_stack([(elig - caught)[eo].values, elig[eo].values]),
+                hovertemplate=('<b>%{y}</b><br>Not a captured flip-out: %{x:.1%}<br>%{customdata[0]:,} of %{customdata[1]:,} '
+                               'users<extra></extra>'))
+            for n in eo:                                    # label just right of the striped part, inside the bar
+                figb.add_annotation(x=cap_share[n], y=n, xanchor='left', xshift=6, showarrow=False,
+                                    text=f'<b>{cap_share[n]:.1%}</b> captured', font=dict(color=ink(COLOR[n]), size=13))
+            figb.update_layout(barmode='stack')
             figb.update_xaxes(range=[0, 1], tickformat='.0%')
             figb = style(figb, 372, legend=False)
         figb.update_yaxes(showgrid=False, tickfont=dict(color=LABEL_INK))
@@ -1145,8 +1152,8 @@ with tab_model:
     big = (caught / caught.sum() - elig / elig.sum()).idxmax()
     st.caption(f"{big} is {elig[big] / elig.sum():.1%} of the eligible users but {caught[big] / caught.sum():.1%} of the flip-outs "
                f"captured in the top 10% (its flip-out rate is {rate[big]:.0%}). Same top 10% as the Target list. "
-               "In the 100% view each bar is one persona: the lighter part is the share of its eligible users that flipped out "
-               "in Jun-Jul 2026, the darker part those who did not.")
+               "In the 100% view each bar is one persona: the striped part is its flip-outs captured in the top 10%, as a share "
+               "of its eligible users; the rest did not flip out or were not in the top 10%.")
 
     section('Logistic regression vs. gradient boosting', 'same T2 test; gradient boosting scores the Target list')
     comp = pd.DataFrame({
