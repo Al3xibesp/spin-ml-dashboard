@@ -181,7 +181,7 @@ div.st-key-ov_chart_l.st-key-ov_chart_l, div.st-key-ov_chart_r.st-key-ov_chart_r
 [class*='st-key-why_part_'] {{min-height: 164px;}}
 [class*='st-key-why_part_'] [data-testid="stMarkdownContainer"] {{margin-bottom: 0;}}
 .wpart .t {{font-weight: 700; margin-bottom: 4px;}} .wpart .d {{font-size: .88rem; opacity: .85; line-height: 1.45;}}
-/* ---------- Delivery 1 / Delivery 2 setup cards ---------- */
+/* ---------- previous / final model cards ---------- */
 .dcards {{display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 4px 0 6px;}}
 .dcard {{border: 1px solid rgba(128,128,128,0.28); border-radius: 10px; padding: 10px 16px;}}
 .dcard .dk {{font-size: .74rem; text-transform: uppercase; letter-spacing: .04em; opacity: .6;}}
@@ -224,7 +224,7 @@ def load():
         card = json.load(f)
     with open(os.path.join(DATA, 'kpis.json')) as f:
         kpis = json.load(f)
-    with open(os.path.join(DATA, 'v2_results.json')) as f:     # Delivery 2 experiments, exported from Databricks
+    with open(os.path.join(DATA, 'v2_results.json')) as f:     # model experiments, exported from Databricks
         v2 = json.load(f)
     return personas, targets, by_persona, drivers, card, kpis, v2
 
@@ -357,8 +357,8 @@ with tab_over:
         ('Target list', LIGHT_BLUE, 'Users ranked by Flip-Out score. Filter by persona and score decile, set the campaign '
                                     'capacity and see the flip-outs captured by the model vs. random selection; '
                                     'download the contact list.'),
-        ('Model', PURPLE_DARK, 'Final frozen model (Delivery 2) and its one-time out-of-time test, Delivery 1 vs. '
-                               'Delivery 2 comparison, experiment log, plus drivers and performance by persona.'),
+        ('Model', PURPLE_DARK, 'Final Flip-Out model and its out-of-time test, comparison with the previous model, the three '
+                               'transitions it scores, how it was chosen, top drivers and flip-outs captured by persona.'),
         ('Why it happens', LAVENDER, 'Diagram of the OXXO dependency system (funding, declines, merchants, payroll, channel '
                                      'and card mix): which links our data supports and which are hypotheses.'),
         ('Act', VIOLET, 'What to do first: actions ranked by impact, evidence and effort, and a pilot with a control group '
@@ -878,7 +878,15 @@ with tab_target:
 with tab_model:
     cur, prev = card['current'], card['previous']
 
-    # ---------- Delivery 2: frozen final model, evaluated once on the out-of-time snapshot T2
+    # ---------- final (frozen) model, evaluated on the out-of-time snapshot T2
+    import re
+
+    def plain(t):
+        """Experiment notes say "v1" for the previous models; show plain words instead."""
+        for a, b in ((r'\bthe v1\b', 'the previous'), (r'\bfrom v1\b', 'from the previous model'), (r'\bv1\b', 'previous')):
+            t = re.sub(a, b, t)
+        return t
+
     rec = v2['recommended_final_model']
     tcv = next(e for e in v2['experiments'] if e['name'].startswith('Temporal CV'))
     frozen = {lab['label']: next(m for m in lab['models'] if m['selected']) for lab in tcv['labels']}
@@ -890,7 +898,7 @@ with tab_model:
         lo, hi = m['t2']['ci95_customer_bootstrap'][k]
         return f"{lo:.1%} - {hi:.1%}" if pct else f"{lo:.3f} - {hi:.3f}"
 
-    section('Final model (Delivery 2): XGBoost, frozen', 'selected on temporal cross-validation only; tested once on T2')
+    section('How well the final Flip-Out model ranks users', 'XGBoost, out-of-time test on 31-May-2026 (T2)')
     st.markdown(f"<div class='note'>Flip-Out model: {h(fo['params'])}, 13 base features, refit on all monthly "
                 f"snapshots Jun 2025 - Mar 2026. Frozen threshold {fo['frozen_threshold']:.3f}. "
                 f"95% intervals from a 1,000-replicate customer bootstrap.</div>", unsafe_allow_html=True)
@@ -899,7 +907,7 @@ with tab_model:
             help=f'Random selection = base rate {base:.3f}'),
         kpi('Capture at 10%', f"{fo['t2']['capture_top10']:.1%}", f"95% CI {ci_txt(fo, 'capture_top10', True)}", 0,
             help='Share of all flip-outs found by contacting the 10% of users with the highest scores'),
-        kpi('Lift at 10%', f"{fo['t2']['lift_top10']:.2f}x", f"{fo['t2']['lift_top10'] - cur['lift_top10']:+.2f}x vs Delivery 1",
+        kpi('Lift at 10%', f"{fo['t2']['lift_top10']:.2f}x", f"{fo['t2']['lift_top10'] - cur['lift_top10']:+.2f}x vs previous model",
             sgn(fo['t2']['lift_top10'] - cur['lift_top10'])),
         kpi('ROC-AUC (T2)', f"{fo['t2']['roc_auc']:.3f}", f"95% CI {ci_txt(fo, 'roc_auc')}", 0),
         kpi('Temporal CV PR-AUC', f"{fo['temporal_cv_pr_auc']['mean']:.3f}",
@@ -907,17 +915,17 @@ with tab_model:
             help='Expanding-window CV: each fold trains only on snapshots at least 2 months before the validation month'),
     ])
     with st.expander('Why this model was frozen'):
-        st.markdown(f"- **Basis:** {rec['basis']}\n- **Frozen:** {rec['freeze']}\n"
-                    + '\n'.join(f'- {w}' for w in rec['why']))
+        st.markdown(f"- **Basis:** {plain(rec['basis'])}\n- **Frozen:** {plain(rec['freeze'])}\n"
+                    + '\n'.join(f'- {plain(w)}' for w in rec['why']))
 
-    # ---------- Delivery 1 vs Delivery 2 (small multiples: one panel per metric, each on its own scale)
-    section('Delivery 1 vs. Delivery 2', 'Flip-Out model, same label and same T2 out-of-time test')
+    # ---------- previous vs final model (small multiples: one panel per metric, each on its own scale)
+    section('Final vs. previous Flip-Out model', 'PR-AUC, ROC-AUC, precision and capture in the top 10%, same T2 test')
     st.markdown(
         "<div class='dcards'>"
-        f"<div class='dcard' style='border-top:4px solid {LIGHT_BLUE}'><div class='dk'>Delivery 1</div>"
+        f"<div class='dcard' style='border-top:4px solid {LIGHT_BLUE}'><div class='dk'>Previous model</div>"
         f"<div class='dv'>Gradient boosting (HistGB)</div><div class='dn'>Trained on snapshot T1 only (Dec 2025) - "
         f"selected with random 5-fold CV on T1 (PR-AUC {card['cv_pr_auc']:.3f})</div></div>"
-        f"<div class='dcard' style='border-top:4px solid {PURPLE}'><div class='dk'>Delivery 2</div>"
+        f"<div class='dcard' style='border-top:4px solid {PURPLE}'><div class='dk'>Final model</div>"
         f"<div class='dv'>XGBoost, frozen</div><div class='dn'>Trained on monthly snapshots Jun 2025 - Mar 2026 - "
         f"selected with 4-fold temporal CV (PR-AUC {fo['temporal_cv_pr_auc']['mean']:.3f})</div></div>"
         "</div>", unsafe_allow_html=True)
@@ -926,7 +934,7 @@ with tab_model:
     metrics = [('PR-AUC', 'pr_auc', base, False), ('ROC-AUC', 'roc_auc', 0.5, False),
                ('Precision in top 10%', 'precision_top10', base, True), ('Capture in top 10%', 'capture_top10', 0.10, True)]
     figc = make_subplots(rows=1, cols=4, subplot_titles=[m[0] for m in metrics], horizontal_spacing=0.06)
-    names, colors = ['Random', 'Delivery 1', 'Delivery 2'], [GREY, LIGHT_BLUE, PURPLE]
+    names, colors = ['Random', 'Previous', 'Final'], [GREY, LIGHT_BLUE, PURPLE]
     for i, (title, k, rnd, pct) in enumerate(metrics, start=1):
         vals = [rnd, cur[k], fo['t2'][k]]
         lo, hi = ci[k]
@@ -943,11 +951,11 @@ with tab_model:
     figc.update_layout(margin=dict(l=10, r=10, t=36, b=10), bargap=0.3)
     figc.update_xaxes(showgrid=False)
     st.plotly_chart(figc, width='stretch')
-    st.caption('Grey = random selection of the same size. Hover a Delivery 2 bar for its 95% customer-bootstrap interval. '
+    st.caption('Grey = random selection of the same size. Hover a Final bar for its 95% customer-bootstrap interval. '
                'Compare on T2: the two CV numbers use different schemes and are not directly comparable.')
 
-    # ---------- lift of the three frozen Delivery 2 models
-    section('Delivery 2 covers three transitions', 'lift in the top 10% on T2; 1.0x = random selection')
+    # ---------- lift of the three frozen final models
+    section('Lift in the top 10% for each transition', 'Flip-Out, Flip-In liquidity and Flip-In commercial on T2; 1.0x = random')
     lab_names = {'flip_out': 'Flip-Out (spend moves outside OXXO)',
                  'flip_in_liquidity': 'Flip-In liquidity (starts adding cash) - new',
                  'flip_in_commercial': 'Flip-In commercial (starts buying at OXXO) - new'}
@@ -975,8 +983,8 @@ with tab_model:
 
     with st.expander('Show the numbers as a table'):
         comp12 = pd.DataFrame({
-            'Model': ['Random selection', 'Delivery 1 - HistGB (Flip-Out)', 'Delivery 2 - XGBoost (Flip-Out)']
-                     + [f'Delivery 2 - XGBoost ({lab_names[l].split(" (")[0]})' for l in ('flip_in_liquidity', 'flip_in_commercial')],
+            'Model': ['Random selection', 'Previous model, HistGB (Flip-Out)', 'Final model, XGBoost (Flip-Out)']
+                     + [f'Final model, XGBoost ({lab_names[l].split(" (")[0]})' for l in ('flip_in_liquidity', 'flip_in_commercial')],
             'PR-AUC (T2)': [base, cur['pr_auc'], fo['t2']['pr_auc']] + [frozen[l]['t2']['pr_auc'] for l in ('flip_in_liquidity', 'flip_in_commercial')],
             'ROC-AUC (T2)': [0.5, cur['roc_auc'], fo['t2']['roc_auc']] + [frozen[l]['t2']['roc_auc'] for l in ('flip_in_liquidity', 'flip_in_commercial')],
             'Precision at 10%': [base, cur['precision_top10'], fo['t2']['precision_top10']] + [frozen[l]['t2']['precision_top10'] for l in ('flip_in_liquidity', 'flip_in_commercial')],
@@ -987,7 +995,7 @@ with tab_model:
                      hide_index=True, width='stretch')
 
     # ---------- experiment log as a timeline
-    section('Experiment log (Delivery 2)', 'every experiment after Delivery 1, in order, with its result and decision')
+    section('How the final model was chosen', 'four experiments in order, each with its result and decision')
     xgb_s, smote, fin = v2['experiments'][:3]
     smote_c = {c['condition']: c for c in smote['conditions']}
 
@@ -1000,7 +1008,7 @@ with tab_model:
 
     steps = [
         (xgb_s, 'Flip-Out XGBoost + SMOTE',
-         f"CV PR-AUC {xgb_s['cv_pr_auc_t1']['mean']:.3f}, below Delivery 1 ({card['cv_pr_auc']:.3f})", 'rej', 'Rejected'),
+         f"CV PR-AUC {xgb_s['cv_pr_auc_t1']['mean']:.3f}, below the previous model ({card['cv_pr_auc']:.3f})", 'rej', 'Rejected'),
         (smote, 'SMOTE vs. class weights vs. none',
          f"T2 PR-AUC: none {smote_c['GB (section 5.2 baseline)']['t2']['pr_auc']:.3f} - SMOTE "
          f"{smote_c['GB + SMOTE']['t2']['pr_auc']:.3f} - weights {smote_c['GB + class_weight=balanced']['t2']['pr_auc']:.3f}",
@@ -1016,7 +1024,7 @@ with tab_model:
     icon = {'rej': '&#10005;', 'neu': '&#61;', 'ok': '&#10003;', 'fin': '&#9733;'}
     cards = []
     for n, (e, title, result, cls, decision) in enumerate(steps, start=1):
-        changed = ''.join(f'<li>{h(c)}</li>' for c in e['what_changed_vs_v1'])
+        changed = ''.join(f'<li>{h(plain(c))}</li>' for c in e['what_changed_vs_v1'])
         run = ', '.join(runs_of(e)) or 'not logged'
         cards.append(
             f"<div class='xcard'><div class='xtop'><span class='xn'>{n}</span><span class='xd'>{h(e['date'])}</span></div>"
@@ -1029,7 +1037,7 @@ with tab_model:
                f"{v2['export']['created']} without rerunning anything.")
 
     st.divider()
-    section(f"Delivery 1 model: {card['name']}", 'still drives the scores in the Target list')
+    section('Test results of the model behind the Target list', 'gradient boosting (HistGB), out-of-time test on T2')
     st.markdown(f"<div class='note'>{h(card['target'])}</div>", unsafe_allow_html=True)
     kpi_row([
         kpi('PR-AUC (test)', f"{cur['pr_auc']:.3f}", f"{cur['pr_auc'] - card['base_rate']:+.3f} vs random ({card['base_rate']:.3f})",
@@ -1049,7 +1057,7 @@ with tab_model:
 
     left, right = st.columns([3, 2], gap='large')
     with left:
-        section('Top drivers', 'mean |SHAP| of the gradient boosting model')
+        section('What drives the Flip-Out score', 'mean |SHAP| of the gradient boosting model')
         d = drivers.sort_values('mean_abs_shap').tail(8)
         fig = go.Figure(go.Bar(x=d['mean_abs_shap'], y=d['driver'], orientation='h', marker_color=PURPLE,
                                customdata=d['direction'],
@@ -1057,7 +1065,7 @@ with tab_model:
         fig.update_xaxes(title='Average impact on the Flip-Out score')
         st.plotly_chart(style(fig, 380, legend=False), width='stretch')
     with right:
-        section('How to read the drivers')
+        section('Direction of the top 5 drivers')
         for _, r in drivers.head(5).iterrows():
             arrow = 'raises' if r['lr_coefficient'] > 0 else 'lowers'
             st.markdown(f"- **{r['driver']}**: a higher value {arrow} the chance of a flip-out")
@@ -1065,15 +1073,42 @@ with tab_model:
         st.success('**Takeaway:** flip-outs come from users who buy rarely and still lean on OXXO. Low-frequency, '
                    'OXXO-heavy users are the best campaign targets; frequent, diversified users have little room to flip.')
 
-    section('Performance by persona', 'global top-10% threshold')
-    bp = by_persona.drop(columns='persona_id').rename(columns={
-        'persona': 'Persona', 'eligible_users': 'Eligible users', 'flipout_rate': 'Flip-Out rate', 'avg_score': 'Avg score',
-        'pct_in_top10': '% in top 10%', 'capture_top10': 'Capture at 10%', 'pr_auc': 'PR-AUC'})
-    st.dataframe(bp.style.format({'Eligible users': '{:,}', 'Flip-Out rate': '{:.1%}', 'Avg score': '{:.3f}',
-                                  '% in top 10%': '{:.1%}', 'Capture at 10%': '{:.1%}', 'PR-AUC': '{:.3f}'}),
-                 hide_index=True, width='stretch')
+    top10 = targets.sort_values('rank').head(int(np.ceil(0.10 * len(targets))))   # same top 10% as the Target list
+    caught = top10[top10['actual_flip_out'] == 1]['persona'].value_counts().reindex(ORDER, fill_value=0)
+    elig = targets['persona'].value_counts().reindex(ORDER, fill_value=0)
+    rate = targets.groupby('persona')['actual_flip_out'].mean().reindex(ORDER)
+    pl, pr = st.columns(2, gap='large')
+    with pl:
+        section(f'{int(caught.sum()):,} flip-outs captured in the top 10%, by persona', 'share of the captured flip-outs')
+        figd = go.Figure(go.Pie(
+            labels=ORDER, values=caught.values, hole=0.58, sort=False, direction='clockwise',
+            marker=dict(colors=[COLOR[n] for n in ORDER], line=dict(color='rgba(0,0,0,0)', width=0)),
+            texttemplate='%{percent:.1%}', textposition='outside', textfont=dict(color=LABEL_INK, size=13),
+            customdata=elig.values, hovertemplate='<b>%{label}</b><br>%{value:,} captured flip-outs (%{percent:.1%})'
+                                                  '<br>%{customdata:,} eligible users<extra></extra>'))
+        figd.add_annotation(text=f"<b>{int(caught.sum()):,}</b><br>flip-outs", showarrow=False,
+                            font=dict(size=17, color=LABEL_INK))
+        figd = style(figd, 380)
+        figd.update_layout(legend=dict(orientation='h', yanchor='top', y=-0.04, x=0.5, xanchor='center'),
+                           margin=dict(l=10, r=10, t=30, b=10))
+        st.plotly_chart(figd, width='stretch')
+    with pr:
+        section(f'{int(elig.sum()):,} eligible users, by persona', 'users scored on 31-May-2026')
+        eo = elig[::-1]
+        figb = go.Figure(go.Bar(
+            x=eo.values, y=eo.index, orientation='h', width=0.6,
+            marker=dict(color=[COLOR[n] for n in eo.index], line=dict(width=0), cornerradius=4),
+            text=[f'{v:,} ({v / elig.sum():.1%})' for v in eo.values], textposition='outside', cliponaxis=False,
+            textfont=dict(color=LABEL_INK, size=13), customdata=rate.reindex(eo.index).values,
+            hovertemplate='<b>%{y}</b><br>%{x:,} eligible users<br>Flip-Out rate %{customdata:.1%}<extra></extra>'))
+        figb.update_xaxes(range=[0, elig.max() * 1.35], tickformat=',')
+        figb.update_yaxes(showgrid=False, tickfont=dict(color=LABEL_INK))
+        st.plotly_chart(style(figb, 380, legend=False), width='stretch')
+    big = (caught / caught.sum() - elig / elig.sum()).idxmax()
+    st.caption(f"{big} is {elig[big] / elig.sum():.1%} of the eligible users but {caught[big] / caught.sum():.1%} of the flip-outs "
+               f"captured in the top 10% (its flip-out rate is {rate[big]:.0%}). Same top 10% as the Target list.")
 
-    section('Delivery 1: logistic regression vs. gradient boosting')
+    section('Logistic regression vs. gradient boosting', 'same T2 test; gradient boosting scores the Target list')
     comp = pd.DataFrame({
         'Version': [card['previous_name'], card['name'],
                     'Random selection'],
